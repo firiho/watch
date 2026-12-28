@@ -13,12 +13,14 @@ interface ToggleReminderArgs {
 }
 
 /**
- * Shared reminder toggle used by movie cards and the detail modal. Handles the
- * remove / TV-picker / movie-add branches and exposes a `pending` flag for the UI.
+ * Shared reminder button used by movie cards and the detail modal. A title with a
+ * reminder opens the reminder sheet (what it's set for, change, remove); a show
+ * without one opens the same sheet to choose; a movie without one is set directly.
+ * Exposes a `pending` flag for the UI.
  */
 export function useToggleReminder() {
   const { user } = useAuth();
-  const { hasReminder, addReminder, removeReminder, requestTVReminder } = useReminders();
+  const { hasReminder, addReminder, openReminder } = useReminders();
   const [pending, setPending] = useState(false);
 
   const toggleReminder = useCallback(
@@ -26,13 +28,8 @@ export function useToggleReminder() {
       if (!user || pending) return;
       setPending(true);
       try {
-        if (hasReminder(id)) {
-          await removeReminder(id);
-          return;
-        }
-
-        if (mediaType === 'tv') {
-          await requestTVReminder({ id, title, preloaded });
+        if (hasReminder(id) || mediaType === 'tv') {
+          await openReminder({ id, title, mediaType, preloaded });
           return;
         }
 
@@ -43,7 +40,7 @@ export function useToggleReminder() {
         setPending(false);
       }
     },
-    [user, pending, hasReminder, addReminder, removeReminder, requestTVReminder]
+    [user, pending, hasReminder, addReminder, openReminder]
   );
 
   return { toggleReminder, pending };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/context/auth-context';
 import { useModalActions } from '@/context/modal-context';
@@ -9,53 +9,22 @@ import { haptic } from '@/lib/haptics';
 import SheetDialog from '@/components/reminder-episode-picker/sheet-dialog';
 import { prefersReducedMotion, useMobileLayout } from '@/components/navbar/use-overlay';
 import { confirmInboxItem, dismissInboxItem, retryInbox, useInbox, useLeavingItems } from './inbox-store';
-import styles from './notifications.module.css';
+import { WIGGLE, announcementFor, describe } from './copy';
+import sheet from './notifications.module.css';
 
 /*
  * Phones (≤768px): the reminder inbox lives behind a bell in the top bar
  * instead of floating over the page. The bell carries the unread count and
- * opens an iOS-style "Notifications" sheet with the same items and actions as
- * the desktop cards (inbox-popup.tsx). Hidden by CSS on the desktop layout.
+ * opens an iOS-style "Notifications" sheet. The desktop layout shows the same
+ * list in a panel over a floating button (inbox-popup.tsx); the bell is hidden
+ * there by CSS.
  */
 
 /** Row exit length: 100ms delay + 260ms collapse (keep in sync with .rowLeaving in the CSS). */
 const ROW_LEAVE_MS = 360;
 const BADGE_MAX = 9;
 
-const WIGGLE: Keyframe[] = [
-  { transform: 'rotate(0deg)' },
-  { transform: 'rotate(16deg)', offset: 0.14 },
-  { transform: 'rotate(-13deg)', offset: 0.3 },
-  { transform: 'rotate(9deg)', offset: 0.46 },
-  { transform: 'rotate(-6deg)', offset: 0.62 },
-  { transform: 'rotate(3deg)', offset: 0.8 },
-  { transform: 'rotate(0deg)' },
-];
-
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
-
-/** What a screen reader hears when items arrive while the app is open. */
-function announcementFor(fresh: readonly InboxItem[]): string {
-  if (fresh.length > 1) return `${fresh.length} new notifications`;
-  const item = fresh[0];
-  if (item.type === 'tv') return `New episode: ${item.name}, season ${item.season} episode ${item.episode}`;
-  return `${item.milestone === 'theaters' ? 'Now in theaters' : 'Out now in HD'}: ${item.name}`;
-}
-
-function describe(item: InboxItem) {
-  if (item.type === 'tv') {
-    return {
-      kicker: 'New episode',
-      episode: `S${item.season}·E${item.episode}`,
-      body: 'just dropped — have you watched it?',
-    };
-  }
-  return {
-    kicker: item.milestone === 'theaters' ? 'Now in theaters' : 'Out now in HD',
-    episode: null,
-    body: item.milestone === 'theaters' ? 'is now showing in theaters.' : 'is now available to stream in HD.',
-  };
-}
 
 interface ListProps {
   titleId: string;
@@ -66,10 +35,26 @@ interface ListProps {
   onOpenItem: (item: InboxItem) => void;
   onConfirm: (item: InboxItem) => void;
   onDismiss: (item: InboxItem) => void;
+  /** Class names to dress the list with (the desktop panel passes its own). */
+  skin?: Readonly<Record<string, string>>;
+  /** Extra header content, after the title (the desktop panel's count and collapse button). */
+  aside?: ReactNode;
 }
 
-/** The sheet's contents. Mounted only while the sheet is up. */
-function NotificationsList({ titleId, items, loaded, failed, acting, onOpenItem, onConfirm, onDismiss }: ListProps) {
+/** The list itself: header, rows, empty and error states. Mounted only while it is on screen. */
+export function NotificationsList({
+  titleId,
+  items,
+  loaded,
+  failed,
+  acting,
+  onOpenItem,
+  onConfirm,
+  onDismiss,
+  skin,
+  aside,
+}: ListProps) {
+  const styles = skin ?? sheet;
   const shown = useLeavingItems(items, ROW_LEAVE_MS);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // What was there when the sheet opened rides in with the sheet; later arrivals animate in.
@@ -98,6 +83,7 @@ function NotificationsList({ titleId, items, loaded, failed, acting, onOpenItem,
         <h2 id={titleId} ref={headingRef} className={styles.heading} tabIndex={-1}>
           Notifications
         </h2>
+        {aside}
       </div>
 
       <div className={styles.scroller}>
@@ -255,7 +241,7 @@ export default function NotificationsBell() {
     <>
       <button
         type="button"
-        className={styles.bell}
+        className={sheet.bell}
         onClick={() => {
           retryInbox(); // reconnects only if the listener had failed
           setOpen(true);
@@ -266,7 +252,7 @@ export default function NotificationsBell() {
       >
         <svg
           ref={glyphRef}
-          className={styles.glyph}
+          className={sheet.glyph}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -280,7 +266,7 @@ export default function NotificationsBell() {
           <path d="M10 21a2.2 2.2 0 0 0 4 0" />
         </svg>
         {count > 0 && (
-          <span className={styles.badge} aria-hidden="true">
+          <span className={sheet.badge} aria-hidden="true">
             {count > BADGE_MAX ? `${BADGE_MAX}+` : count}
           </span>
         )}
@@ -299,7 +285,7 @@ export default function NotificationsBell() {
           onClose={() => setOpen(false)}
           labelledBy={titleId}
           closeLabel="Close notifications"
-          panelClassName={styles.panel}
+          panelClassName={sheet.panel}
         >
           <NotificationsList
             titleId={titleId}

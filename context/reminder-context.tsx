@@ -11,6 +11,7 @@ import {
 import { useAuth } from './auth-context';
 import {
   ReminderItem,
+  label,
   addReminder as addReminderToDb,
   removeReminder as removeReminderFromDb
 } from '@/lib/reminders';
@@ -25,9 +26,10 @@ import TelegramSetupModal from '@/components/telegram-setup-modal/telegram-setup
 import ReminderEpisodePicker, { ReminderTarget } from '@/components/reminder-episode-picker/reminder-episode-picker';
 import { ContentItem } from '@/lib/tmdb';
 
-interface RequestTVReminderOpts {
+interface OpenReminderOpts {
   id: number;
   title: string;
+  mediaType: 'movie' | 'tv';
   preloaded?: ContentItem | null;
 }
 
@@ -36,7 +38,11 @@ interface ReminderContextType {
   addReminder: (item: ReminderItem) => Promise<void>;
   removeReminder: (id: number) => Promise<void>;
   hasReminder: (id: number) => boolean;
-  requestTVReminder: (opts: RequestTVReminderOpts) => Promise<void>;
+  /**
+   * Opens the reminder sheet for a title: to choose what to be reminded of (a show
+   * without a reminder), or to see, change or remove the reminder it already has.
+   */
+  openReminder: (opts: OpenReminderOpts) => Promise<void>;
   telegramConnected: boolean;
   telegramSettings: TelegramSettings | null;
   openTelegramSetup: () => void;
@@ -131,7 +137,7 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
     if (!user) return;
     try {
       await addReminderToDb(item);
-      toast.success(`Reminder set for ${item.name}`);
+      toast.success(`Reminder set for ${item.name}`, { description: label(item) });
       maybeOfferTelegram();
     } catch (error) {
       console.error('Error adding reminder:', error);
@@ -216,18 +222,20 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
     }
   };
 
-  const requestTVReminder = async ({ id, title, preloaded }: RequestTVReminderOpts) => {
+  const openReminder = async ({ id, title, mediaType, preloaded }: OpenReminderOpts) => {
     if (!user) return;
-    if (reminders[id]) return;
+    // A movie only has a sheet once it has a reminder to show.
+    if (mediaType === 'movie' && !reminders[id]) return;
 
     let show = preloaded ?? null;
     if (!show) {
       try {
-        const res = await fetch(`/api/details?id=${id}&type=tv`);
-        if (!res.ok) throw new Error('Failed to fetch show details');
+        const res = await fetch(`/api/details?id=${id}&type=${mediaType}`);
+        if (!res.ok) throw new Error('Failed to fetch details');
         show = (await res.json()) as ContentItem;
       } catch (error) {
-        console.error('Error loading show details for reminder:', error);
+        console.error('Error loading details for reminder:', error);
+        toast.error('Could not open the reminder. Please try again.');
         return;
       }
     }
@@ -251,8 +259,9 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
       let savedEpisode: number | undefined;
 
       if (target.mode === 'next') {
-        savedSeason = pickerShow.lastEpisode?.season;
-        savedEpisode = pickerShow.lastEpisode?.episode;
+        // Nothing aired yet: 0·0 sits before the very first episode, so that one pings.
+        savedSeason = pickerShow.lastEpisode?.season ?? 0;
+        savedEpisode = pickerShow.lastEpisode?.episode ?? 0;
       } else if (target.episode > 1) {
         savedSeason = target.season;
         savedEpisode = target.episode - 1;
@@ -261,20 +270,42 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
         savedEpisode = 9999;
       }
 
-      await addReminderToDb({
+      const item: ReminderItem = {
         id: pickerShow.id,
         name: pickerShow.title,
         type: 'tv',
         season: savedSeason,
         episode: savedEpisode,
-      });
+        target:
+          target.mode === 'specific'
+            ? { season: target.season, episode: target.episode, name: target.name || '' }
+            : undefined,
+      };
+      const changing = !!reminders[pickerShow.id];
+      await addReminderToDb(item);
       setPickerOpen(false);
       setPickerShow(null);
-      toast.success(`Reminder set for ${pickerShow.title}`);
-      maybeOfferTelegram();
+      toast.success(`Reminder ${changing ? 'updated' : 'set'} for ${pickerShow.title}`, { description: label(item) });
+      if (!changing) maybeOfferTelegram();
     } catch (error) {
       console.error('Error saving TV reminder:', error);
       toast.error('Could not set reminder. Please try again.');
+    } finally {
+      setPickerSaving(false);
+    }
+  };
+
+  const handlePickerRemove = async () => {
+    if (!pickerShow) return;
+    setPickerSaving(true);
+    try {
+      await removeReminderFromDb(pickerShow.id);
+      setPickerOpen(false);
+      setPickerShow(null);
+      toast.success('Reminder removed');
+    } catch (error) {
+      console.error('Error removing reminder:', error);
+      toast.error('Could not remove reminder. Please try again.');
     } finally {
       setPickerSaving(false);
     }
@@ -287,7 +318,7 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
         addReminder,
         removeReminder,
         hasReminder,
-        requestTVReminder,
+        openReminder,
         telegramConnected,
         telegramSettings,
         openTelegramSetup,
@@ -306,9 +337,11 @@ export const ReminderProvider = ({ children }: { children: React.ReactNode }) =>
       <ReminderEpisodePicker
         open={pickerOpen}
         show={pickerShow}
+        reminder={pickerShow ? reminders[pickerShow.id] ?? null : null}
         saving={pickerSaving}
         onClose={handlePickerClose}
         onConfirm={handlePickerConfirm}
+        onRemove={handlePickerRemove}
       />
     </ReminderContext.Provider>
   );

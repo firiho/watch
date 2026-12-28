@@ -15,6 +15,7 @@ import { HOVER_OPEN_DELAY_MS, PROVIDER_FETCH_DELAY_MS } from '@/lib/constants';
 import { ADMIN_NAME } from '@/lib/admin';
 import { formatDisplayDate } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { label as reminderLabel } from '@/lib/reminders';
 
 interface WatchProvider {
   id: number;
@@ -98,7 +99,7 @@ const MovieCard = ({
 
   const { isInList, addItem, removeItem, getRating, setRating } = useWatchlist();
   const { getRecommendation } = useRecommendations();
-  const { hasReminder } = useReminders();
+  const { reminders } = useReminders();
   const { toggleReminder } = useToggleReminder();
   const { user, isAdmin } = useAuth();
   // Actions only: reading the open title would re-render every card on each open and close.
@@ -106,7 +107,9 @@ const MovieCard = ({
   const inList = isInList(id);
   const myRating = getRating(id);
   const rec = getRecommendation(id, mediaType);
-  const reminderOn = hasReminder(id);
+  const reminder = reminders[id] ?? null;
+  const reminderOn = !!reminder;
+  const reminderText = reminder ? reminderLabel(reminder) : null;
   const formattedReleaseDate = formatDisplayDate(releaseDate);
   const hasYear = Boolean(year && year !== 'N/A');
 
@@ -395,8 +398,8 @@ const MovieCard = ({
                 <button
                   type="button"
                   className={`${styles.bellIcon} ${reminderOn ? styles.active : ''}`}
-                  title={reminderOn ? 'Remove Reminder' : 'Set Reminder'}
-                  aria-label={reminderOn ? 'Remove reminder' : 'Set reminder'}
+                  title={reminderText ? `Reminder on: ${reminderText}` : 'Set Reminder'}
+                  aria-label={reminderText ? `Reminder on: ${reminderText}. Change or remove` : 'Set reminder'}
                   aria-pressed={reminderOn}
                   onClick={handleToggleReminder}
                 >

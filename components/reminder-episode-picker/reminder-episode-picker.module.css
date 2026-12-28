@@ -3,25 +3,15 @@
 /* A fixed height means switching tabs never makes the sheet jump. */
 .panel {
   --sheet-max-w: 520px;
-  --sheet-h: min(624px, calc(100dvh - 48px - var(--safe-top) - var(--safe-bottom)));
+  --sheet-h: min(600px, calc(100dvh - 48px - var(--safe-top) - var(--safe-bottom)));
   --sheet-h-mobile: min(648px, calc(100dvh - var(--safe-top) - 10px));
   --pad: 24px;
 }
 
-.glow {
-  position: absolute;
-  top: -150px;
-  left: 50%;
-  width: 440px;
-  height: 270px;
-  transform: translateX(-50%);
-  background: radial-gradient(
-    ellipse at center,
-    rgba(var(--accent-rgb), 0.16) 0%,
-    rgba(var(--accent-rgb), 0.04) 45%,
-    transparent 70%
-  );
-  pointer-events: none;
+/* A movie's sheet only lists its two releases: let it hug its content. */
+.compact {
+  --sheet-h: auto;
+  --sheet-h-mobile: auto;
 }
 
 /* ---- Hero ---- */
@@ -42,7 +32,7 @@
   border-radius: 10px;
   overflow: hidden;
   background: var(--surface-3);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 1px var(--hairline-strong);
 }
 
 .poster {
@@ -63,10 +53,25 @@
 }
 
 .kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
+
+.kickerOn {
   color: var(--accent-color);
+}
+
+.kickerDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-color);
 }
 
 .title {
@@ -89,6 +94,12 @@
   color: var(--text-muted);
 }
 
+/* What the reminder is set for: the one thing this sheet must make obvious. */
+.current {
+  font-weight: 600;
+  color: var(--text-white);
+}
+
 /* ---- Segmented control ---- */
 
 .tabs {
@@ -98,7 +109,7 @@
   grid-template-columns: 1fr 1fr;
   margin: 0 var(--pad);
   padding: 3px;
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--surface-1);
   border: 1px solid var(--hairline);
   border-radius: 13px;
   isolation: isolate;
@@ -112,10 +123,8 @@
   left: 3px;
   width: calc(50% - 3px);
   border-radius: 10px;
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.11));
-  box-shadow:
-    inset 0 0 0 1px rgba(var(--accent-rgb), 0.38),
-    0 4px 14px rgba(var(--accent-rgb), 0.12);
+  background: var(--surface-4);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
   transition: transform var(--dur-slow) var(--ease-ios);
 }
 
@@ -201,103 +210,78 @@
   }
 }
 
-/* Next-episode panel */
+/* Next-episode panel: the promise centred in the free space, the latest episode pinned below. */
 
 .nextPanel {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 16px;
+}
+
+.nextLead {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 6px;
   text-align: center;
 }
 
 .bell {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 10px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: 16px;
   color: var(--accent-color);
-  background: radial-gradient(circle at 50% 30%, rgba(var(--accent-rgb), 0.24), rgba(var(--accent-rgb), 0.06));
-  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35), 0 0 32px rgba(var(--accent-rgb), 0.12);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.3);
 }
 
-.bell::before,
-.bell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(var(--accent-rgb), 0.4);
-  opacity: 0;
-  animation: ripple 2.8s var(--ease-out) infinite;
-}
-
-.bell::after {
-  animation-delay: 1.4s;
-}
-
+/* One swing as the panel arrives, then it rests. */
 .bellIcon {
   transform-origin: 50% 3px;
-  animation: ring 2.8s var(--ease-in-out) 0.5s infinite;
-}
-
-@keyframes ripple {
-  0% {
-    opacity: 0.75;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.85);
-  }
+  animation: ring 900ms var(--ease-in-out) 200ms both;
 }
 
 @keyframes ring {
   0%,
-  64%,
   100% {
     transform: rotate(0deg);
   }
-  70% {
-    transform: rotate(13deg);
+  20% {
+    transform: rotate(14deg);
   }
-  76% {
+  40% {
     transform: rotate(-11deg);
   }
-  82% {
+  60% {
     transform: rotate(7deg);
   }
-  88% {
+  80% {
     transform: rotate(-3deg);
   }
 }
 
-.nextCopy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
 .nextTitle {
   margin: 0;
-  max-width: 30ch;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   color: var(--text-white);
 }
 
 .nextSub {
   margin: 0;
-  max-width: 36ch;
-  font-size: 13px;
+  max-width: 34ch;
+  font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-muted);
 }
@@ -308,9 +292,10 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  flex: none;
   padding: 14px 16px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-3);
   border: 1px solid var(--hairline);
   text-align: left;
 }
@@ -437,14 +422,12 @@
   flex-direction: column;
   gap: 8px;
   margin: 0 calc(-1 * var(--pad));
-  padding: 2px var(--pad) 14px;
+  padding: 2px var(--pad) 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
 }
 
 .episodeList::-webkit-scrollbar {
@@ -471,7 +454,7 @@
   padding: 10px 14px;
   text-align: left;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-3);
   border: 1px solid var(--hairline);
   color: var(--text-white);
   cursor: pointer;
@@ -498,20 +481,19 @@
 
 @media (hover: hover) and (pointer: fine) {
   .episodeRow:hover {
-    background: rgba(255, 255, 255, 0.055);
+    background: var(--surface-4);
     border-color: var(--hairline-strong);
   }
 
   .episodeActive:hover {
-    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.15), rgba(var(--accent-rgb), 0.07));
-    border-color: rgba(var(--accent-rgb), 0.55);
+    background: rgba(var(--accent-rgb), 0.13);
+    border-color: rgba(var(--accent-rgb), 0.7);
   }
 }
 
 .episodeActive {
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.12), rgba(var(--accent-rgb), 0.05));
-  border-color: rgba(var(--accent-rgb), 0.5);
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.16), 0 8px 22px rgba(var(--accent-rgb), 0.08);
+  background: rgba(var(--accent-rgb), 0.09);
+  border-color: rgba(var(--accent-rgb), 0.6);
 }
 
 .episodeBadge {
@@ -641,7 +623,7 @@
   padding: 0 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--surface-3);
   opacity: calc(1 - var(--i, 0) * 0.18);
 }
 
@@ -649,14 +631,8 @@
 .skeletonLine {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.09) 50%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: rgba(255, 255, 255, 0.08);
+  animation: breathe 1.3s var(--ease-in-out) infinite alternate;
 }
 
 .skeletonBadge {
@@ -681,12 +657,9 @@
   width: 38%;
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
+@keyframes breathe {
+  to {
+    opacity: 0.45;
   }
 }
 
@@ -728,38 +701,147 @@
   border: 1px solid rgba(255, 80, 80, 0.22);
 }
 
+/* ---- A movie's releases ---- */
+
+.milestones {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  border: 1px solid var(--hairline);
+}
+
+.milestone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px;
+}
+
+.milestone + .milestone {
+  border-top: 1px solid var(--hairline);
+}
+
+.milestoneMark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: var(--accent-ink);
+}
+
+.milestoneOut .milestoneMark {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.milestoneText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.milestoneName {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-white);
+}
+
+.milestoneDate {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.milestoneState {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.milestoneOut .milestoneState {
+  color: var(--accent-color);
+}
+
+.note {
+  margin: 12px 2px 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 /* ---- Footer ---- */
 
 .footer {
   flex: none;
+  display: flex;
+  gap: 10px;
   padding: 14px var(--pad) calc(20px + var(--safe-bottom));
   border-top: 1px solid var(--hairline);
-  background: rgba(0, 0, 0, 0.22);
 }
 
-.cta {
-  width: 100%;
-  height: 50px;
+.cta,
+.remove {
+  height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
   padding: 0 18px;
   border-radius: var(--radius-md);
-  background: var(--accent-color);
-  color: var(--accent-ink);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.005em;
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow:
-    0 10px 28px rgba(var(--accent-rgb), 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition:
     background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
+}
+
+.cta {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--accent-color);
+  color: var(--accent-ink);
+}
+
+/* "Done": nothing to save, so it doesn't shout. */
+.ctaQuiet {
+  background: var(--surface-4);
+  color: var(--text-white);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+
+.remove {
+  flex: none;
+  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  color: #ff9d9d;
+}
+
+.remove:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-instant);
+}
+
+.remove:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .cta:active:not(:disabled) {
@@ -772,7 +854,7 @@
 }
 
 .ctaDisabled {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--surface-3);
   color: var(--text-disabled);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
@@ -782,11 +864,17 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .cta:hover:not(:disabled) {
+  .cta:hover:not(:disabled):not(.ctaQuiet) {
     background: #82ffe3;
-    box-shadow:
-      0 12px 32px rgba(var(--accent-rgb), 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  .ctaQuiet:hover:not(:disabled) {
+    background: #2b2c31;
+  }
+
+  .remove:hover:not(:disabled) {
+    background: rgba(255, 90, 90, 0.1);
+    border-color: rgba(255, 120, 120, 0.45);
   }
 }
 
@@ -917,11 +1005,20 @@
   }
 
   .nextPanel {
-    gap: 16px;
+    gap: 14px;
   }
 
   .nextTitle {
     font-size: var(--m-text-headline);
+  }
+
+  .milestoneName {
+    font-size: var(--m-text-subhead);
+  }
+
+  .milestoneDate,
+  .note {
+    font-size: var(--m-text-footnote);
   }
 
   .nextSub {
@@ -998,10 +1095,11 @@
     padding: 12px var(--pad) calc(16px + var(--safe-bottom));
   }
 
-  .cta {
+  .cta,
+  .remove {
     height: var(--m-control-lg);
+    padding: 0 16px;
     border-radius: var(--m-radius-control);
     font-size: var(--m-text-control);
-    font-weight: 600;
   }
 }

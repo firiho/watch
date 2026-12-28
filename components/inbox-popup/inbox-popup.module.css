@@ -1,93 +1,317 @@
-/* Reminder notifications: a stack under the top-right of the navbar (desktop
-   layout only). Phones get the top bar's bell + Notifications sheet instead
-   (notifications-bell.tsx), so the stack is never shown at ≤768px. */
+/* Desktop notifications (inbox-popup.tsx): a floating round button at the bottom
+   right that opens into a panel and folds back. Flat surfaces only: no gradients.
+   The list inside is NotificationsList, dressed with the classes below. */
 
-.stack {
+/* ------------------------------------------------------------------ Dock */
+
+/* The button sits on the right side line (side-lines.module.css: a 40px box,
+   40px in, so the line is 60px from the edge) like a pin on its stem. */
+.dock {
   position: fixed;
-  top: calc(var(--nav-h) + var(--safe-top) + 8px);
-  right: calc(16px + var(--safe-right));
-  z-index: 1900;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(352px, calc(100vw - 32px));
-  pointer-events: none;
-}
-
-.slot {
+  right: calc(34px + var(--safe-right));
+  bottom: calc(28px + var(--safe-bottom));
+  /* Over the page and the nav, under the title sheet (1000) and every dialog. */
+  z-index: 950;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-}
-
-.slot > * {
-  pointer-events: auto;
-}
-
-.leaving {
-  pointer-events: none;
-  animation: slotOut 220ms var(--ease-in) forwards;
-}
-
-.leaving > * {
+  gap: 14px;
   pointer-events: none;
 }
 
-@keyframes slotOut {
-  to {
-    opacity: 0;
-    transform: translate3d(28px, 0, 0) scale(0.97);
+@media (max-width: 1080px) {
+  .dock {
+    right: calc(14px + var(--safe-right));
   }
 }
 
-/* ---- Card ---- */
+/* ---------------------------------------------------------------- Button */
+
+.button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-white);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  pointer-events: auto;
+  transition:
+    transform var(--dur-slow) var(--ease-spring),
+    opacity var(--dur-base) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    visibility 0s;
+}
+
+/* Nothing unread and folded: the button drops away, and pops back when something lands. */
+.dock[data-shown='false'] .button {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0) scale(0.4);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dur-base) var(--ease-in),
+    opacity var(--dur-fast) var(--ease-in),
+    visibility 0s linear var(--dur-base);
+}
+
+.dock[data-open='true'] .button {
+  background: var(--surface-4);
+  border-color: rgba(var(--accent-rgb), 0.5);
+}
+
+.button:active {
+  transform: scale(0.9);
+  transition-duration: var(--dur-instant);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover {
+    background: var(--surface-4);
+    border-color: rgba(var(--accent-rgb), 0.5);
+    transform: translate3d(0, -3px, 0);
+  }
+
+  .button:hover:active {
+    transform: scale(0.9);
+  }
+}
+
+/* Bell when folded, chevron when open: one turns out as the other turns in. */
+.glyph {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  transition:
+    transform var(--dur-slow) var(--ease-spring),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.glyph svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.glyphClose {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+}
+
+.dock[data-open='true'] .glyphBell {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.4);
+}
+
+.dock[data-open='true'] .glyphClose {
+  opacity: 1;
+  transform: none;
+}
+
+/* Swings from the top, like a bell (the wiggle on a new item). */
+.bell {
+  transform-origin: 50% 12%;
+}
+
+.badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 2px solid var(--bg-color);
+  border-radius: var(--radius-pill);
+  background: var(--accent-color);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+  text-align: center;
+  pointer-events: none;
+  /* Re-keyed on the count, so it pops again each time the number changes. */
+  animation: badgeIn var(--dur-slow) var(--ease-spring) backwards;
+  transition:
+    transform var(--dur-base) var(--ease-spring),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+/* The panel's header carries the count while it is open. */
+.dock[data-open='true'] .badge {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+/* Two rings spreading from the button when something arrives. */
+.ring {
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--accent-color);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: ring 1100ms var(--ease-out) 2;
+}
+
+.dock[data-open='true'] .ring {
+  display: none;
+}
+
+/* ----------------------------------------------------------------- Panel */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(384px, calc(100vw - 32px));
+  max-height: min(560px, calc(100dvh - var(--nav-h) - 132px));
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  /* Grows out of the button underneath it, and folds back into it. */
+  transform-origin: calc(100% - 26px) calc(100% + 40px);
+  animation: panelIn 420ms var(--ease-ios) backwards;
+}
+
+.panel[data-state='closing'] {
+  pointer-events: none;
+  animation: panelOut 200ms var(--ease-in) forwards;
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 13px 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text-white);
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.count {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-color);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.fold {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.fold:active {
+  transform: scale(0.9);
+  transition-duration: var(--dur-instant);
+}
+
+.scroller {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ------------------------------------------------------------------ Rows */
+
+/* Each row collapses through a 1fr → 0fr grid track when it leaves. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  /* The rows follow the panel in, one after the other. */
+  animation: rowIn 360ms var(--ease-out) backwards;
+  animation-delay: 90ms;
+}
+
+.row:nth-child(2) {
+  animation-delay: 135ms;
+}
+
+.row:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.row:nth-child(n + 4) {
+  animation-delay: 225ms;
+}
+
+.rowClip {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
 .card {
   position: relative;
-  width: 100%;
-  padding: 14px 14px 12px 16px;
-  overflow: hidden;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(27, 28, 32, 0.9), rgba(13, 13, 15, 0.94));
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  border: 1px solid rgba(var(--accent-rgb), 0.22);
-  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  /* Vertical pans still scroll the page; horizontal ones are ours (swipe to minimize). */
-  touch-action: pan-y;
-  animation: cardIn 380ms var(--ease-out) backwards;
-}
-
-.card::before {
-  content: '';
-  position: absolute;
-  top: -70px;
-  left: -50px;
-  width: 200px;
-  height: 150px;
-  background: radial-gradient(closest-side, rgba(var(--accent-rgb), 0.13), transparent);
-  pointer-events: none;
-}
-
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    transform: translate3d(18px, 0, 0) scale(0.98);
-  }
-}
-
-.cardHeader {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
   margin-bottom: 8px;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  transition: border-color var(--dur-fast) var(--ease-out);
 }
 
-.headerText {
+.text {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
 }
@@ -95,330 +319,287 @@
 .kicker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-family: var(--font-mono);
   font-size: 11px;
-  letter-spacing: 0.12em;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent-color);
 }
 
-.liveDot {
-  position: relative;
-  flex-shrink: 0;
+.dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--accent-color);
 }
 
-.liveDot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--accent-color);
-  animation: livePulse 2.2s var(--ease-out) infinite;
-}
-
-@keyframes livePulse {
-  from {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(3.2);
-  }
-}
-
-.cardTitle {
+.title {
   max-width: 100%;
   padding: 0;
-  border: none;
+  border: 0;
+  border-radius: 0;
   background: none;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
+  letter-spacing: -0.01em;
   text-align: left;
   color: var(--text-white);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out);
 }
 
-/* Text buttons dim while pressed, like iOS. */
-.cardTitle:active,
-.pillName:active {
-  opacity: 0.6;
-  transition: opacity var(--dur-instant) var(--ease-out);
-}
-
-.iconBtn {
-  position: relative;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--hairline-strong);
-  color: rgba(255, 255, 255, 0.82);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
-}
-
-/* 44×44 hit area centred on the button (28px desktop, 30px phone). Sized on its own:
-   an `inset` resolves against the padding box inside the 1px border and comes up 2px short.
-   It stays inside the card (which clips) with 6px to spare. */
-.iconBtn::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--tap);
-  height: var(--tap);
-  margin: calc(var(--tap) / -2) 0 0 calc(var(--tap) / -2);
-}
-
-.iconBtn:active {
-  transform: scale(0.9);
-  transition-duration: var(--dur-instant);
-}
-
-.cardBody {
-  position: relative;
+.body {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
-.epBadge {
-  flex-shrink: 0;
-  padding: 3px 8px;
+.episode {
+  flex: none;
+  padding: 2px 7px;
   border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.4);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  background: rgba(var(--accent-rgb), 0.14);
-  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  line-height: 1.3;
   color: #d8fff5;
 }
 
-.bodyText {
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: rgba(255, 255, 255, 0.76);
-}
-
-.cardActions {
-  position: relative;
+.actions {
   display: flex;
   gap: 8px;
+  margin-top: 12px;
 }
 
-.actionBtn {
-  flex: 1;
-  height: 36px;
+.action {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline-strong);
-  background: rgba(255, 255, 255, 0.05);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-4);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
   color: var(--text-white);
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
 
-.actionBtn:active:not(:disabled) {
+.action:active:not(:disabled) {
   transform: scale(var(--press-scale));
   transition-duration: var(--dur-instant);
 }
 
-.actionBtn:disabled {
+.action:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
 .primary {
-  border-color: transparent;
   background: var(--accent-color);
+  box-shadow: none;
   color: var(--accent-ink);
-  font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .cardTitle:hover {
-    color: #d8fff5;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .fold:hover {
+    background: var(--surface-4);
+    color: var(--text-white);
   }
 
-  .iconBtn:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+  .card:hover {
+    border-color: var(--hairline-strong);
   }
 
-  .actionBtn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.1);
+  .title:hover {
+    color: var(--accent-color);
+  }
+
+  .action:hover:not(:disabled):not(.primary) {
+    background: #2b2c31;
   }
 
   .primary:hover:not(:disabled) {
     background: #82ffe3;
   }
-
-  .pillName:hover {
-    color: #d8fff5;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .pillExpand:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.08);
-  }
 }
 
-/* ---- Minimized pill ---- */
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 36px;
-  padding: 0 4px 0 12px;
-  border-radius: var(--radius-pill);
-  background: rgba(16, 16, 18, 0.92);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  border: 1px solid rgba(var(--accent-rgb), 0.38);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  animation: pillIn 300ms var(--ease-spring) backwards;
+.fold:focus-visible,
+.title:focus-visible,
+.action:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
 }
 
-@keyframes pillIn {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
+/* Acted on: the card slides off and fades, then the gap closes
+   (100ms + 260ms: ROW_LEAVE_MS in notifications-bell.tsx). */
+.rowLeaving {
+  pointer-events: none;
+  animation: rowCollapse 260ms var(--ease-in-out) 100ms forwards;
 }
 
-.pillDot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-color);
-  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.18);
-}
-
-.pillName {
-  /* Fill the pill's height so the whole strip is the tap target. */
-  align-self: stretch;
-  display: block;
-  min-width: 0;
-  max-width: 180px;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  line-height: 34px;
-  color: rgba(255, 255, 255, 0.92);
-  white-space: nowrap;
+.rowLeaving .rowClip {
   overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
 }
 
-.pillSep {
-  color: rgba(255, 255, 255, 0.35);
+.rowLeaving .card {
+  animation: rowFade 200ms var(--ease-in) forwards;
 }
 
-.pillEp {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: #d8fff5;
+/* Arrived while the panel is open: the gap opens, then the card fades in. */
+.rowEntering {
+  animation: rowExpand var(--dur-base) var(--ease-out) backwards;
 }
 
-.pillExpand {
-  position: relative;
-  flex-shrink: 0;
+.rowEntering .rowClip {
+  overflow: hidden;
+}
+
+.rowEntering .card {
+  animation: rowAppear var(--dur-base) var(--ease-out) 120ms backwards;
+}
+
+/* ---------------------------------------------------------------- States */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 20px 30px;
+  text-align: center;
+  animation: rowIn var(--dur-slow) var(--ease-out) backwards;
+}
+
+.emptyIcon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
   border-radius: 50%;
-  background: none;
-  color: rgba(255, 255, 255, 0.62);
-  cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.3);
+  color: var(--accent-color);
 }
 
-.pillExpand:active {
-  transform: scale(0.88);
-  transition-duration: var(--dur-instant);
+.emptyIcon svg {
+  width: 20px;
+  height: 20px;
 }
 
-.pillChev {
-  flex-shrink: 0;
-  transition: transform var(--dur-base) var(--ease-out);
+.emptyTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-white);
 }
 
-/* Touch screens on the desktop layout (tablets, phones in landscape): a 44px hit
-   area for the 28px expand button, centred on it and sized on its own. It reaches
-   ~3px past the pill's edge (nothing clips it), stays inside the 10px gap between
-   stacked pills, and ends where the name button begins (8px gap), so no two
-   targets overlap. */
-@media (pointer: coarse) and (min-width: 769px) {
-  .pillExpand::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: var(--tap);
-    height: var(--tap);
-    translate: -50% -50%;
+.emptyText {
+  max-width: 270px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.loading {
+  margin: 0;
+  padding: 22px 16px 30px;
+  font-size: 13.5px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------- Keyframes */
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.82);
   }
 }
 
-/* ---- Phones: no floating stack (the bell in the top bar opens the sheet) ---- */
+@keyframes panelOut {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.9);
+  }
+}
 
-@media (max-width: 768px) {
-  .stack {
-    display: none;
+@keyframes badgeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes ring {
+  from {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+@keyframes rowCollapse {
+  to {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes rowFade {
+  to {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.98);
+  }
+}
+
+@keyframes rowExpand {
+  from {
+    grid-template-rows: 0fr;
+  }
+}
+
+@keyframes rowAppear {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.98);
   }
 }

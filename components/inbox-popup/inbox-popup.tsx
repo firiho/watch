@@ -1,356 +1,223 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/context/auth-context';
 import { useModalActions } from '@/context/modal-context';
 import type { InboxItem } from '@/lib/inbox';
 import { haptic } from '@/lib/haptics';
-import { useMobileLayout } from '@/components/navbar/use-overlay';
-import { confirmInboxItem, dismissInboxItem, useInbox, useLeavingItems } from './inbox-store';
+import { prefersReducedMotion, useMobileLayout, useOverlay } from '@/components/navbar/use-overlay';
+import { WIGGLE, announcementFor } from './copy';
+import { confirmInboxItem, dismissInboxItem, retryInbox, useInbox } from './inbox-store';
+import { NotificationsList } from './notifications-bell';
 import styles from './inbox-popup.module.css';
 
 /*
- * Reminder notifications on the desktop layout: a stack of cards under the
- * top-right of the navbar. Phones (≤768px) don't get the floating stack; the
- * top bar's bell opens them in a sheet instead (notifications-bell.tsx). Both
- * read the same inbox store, so there is one Firestore listener.
+ * Reminder notifications on the desktop layout: a round button floating at the
+ * bottom right that opens into a Notifications panel and folds back into the
+ * button. It only shows while there is something unread (or the panel is open).
+ * Phones (≤768px) get the top bar's bell and a sheet instead
+ * (notifications-bell.tsx). Both read the same inbox store and render the same
+ * list, so there is one Firestore listener and one set of rows.
  */
 
-type Swipe = {
-  id: string;
-  pointerId: number;
-  el: HTMLElement;
-  startX: number;
-  startY: number;
-  dx: number;
-  active: boolean;
-  samples: Array<{ t: number; x: number }>;
-};
+const BADGE_MAX = 9;
 
-/** Exit animation length for a card that left the inbox (keep in sync with the CSS). */
-const LEAVE_MS = 220;
-const SWIPE_DISTANCE = 0.32; // of the card width
-const SWIPE_VELOCITY = 0.5; // px/ms
+interface DockProps {
+  items: readonly InboxItem[];
+  loaded: boolean;
+  failed: boolean;
+  acting: ReadonlySet<string>;
+  /** The panel is about to open. */
+  onExpand?: () => void;
+  onOpenItem: (item: InboxItem) => void;
+  onConfirm: (item: InboxItem) => void;
+  onDismiss: (item: InboxItem) => void;
+}
 
-const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
+/** The floating button and its panel. Knows nothing about where the items come from. */
+export function Dock({ items, loaded, failed, acting, onExpand, onOpenItem, onConfirm, onDismiss }: DockProps) {
+  const { state, isOpen, isMounted, open, close, finish } = useOverlay(320);
+  const titleId = useId();
+  const panelId = useId();
+  const dockRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const bellRef = useRef<SVGSVGElement>(null);
+  const seenRef = useRef<{ loaded: boolean; ids: Set<string> } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  // Bumped whenever something lands: replays the rings around the button.
+  const [pulse, setPulse] = useState(0);
 
-const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const count = items.length;
+  const shown = count > 0 || isMounted;
+
+  // Something new (or the first unread on load): announce it, ring the button, swing the bell.
+  useEffect(() => {
+    const before = seenRef.current;
+    seenRef.current = { loaded, ids: new Set(items.map((item) => item.id)) };
+    if (!loaded) return;
+    const fresh = before?.loaded ? items.filter((item) => !before.ids.has(item.id)) : items;
+    if (fresh.length === 0) return;
+    if (before?.loaded) setAnnouncement(announcementFor(fresh));
+    setPulse((n) => n + 1);
+    if (!prefersReducedMotion()) bellRef.current?.animate(WIGGLE, { duration: 760, easing: 'ease-in-out' });
+  }, [items, loaded]);
+
+  // Open: focus moves to the panel's title; a click elsewhere or Escape folds it.
+  useEffect(() => {
+    if (!isOpen) return;
+    dockRef.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !dockRef.current?.contains(event.target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // A dialog on top (title sheet, reminder picker) owns Escape.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+      close();
+      buttonRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, close]);
+
+  const toggle = () => {
+    haptic('selection');
+    if (isOpen) {
+      close();
+      return;
+    }
+    onExpand?.();
+    open();
+  };
+
+  const fold = () => {
+    close();
+    buttonRef.current?.focus({ preventScroll: true });
+  };
+
+  const openItem = (item: InboxItem) => {
+    close();
+    onOpenItem(item);
+  };
+
+  return (
+    <div ref={dockRef} className={styles.dock} data-shown={shown} data-open={isOpen}>
+      <span className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </span>
+
+      {isMounted && (
+        <section
+          id={panelId}
+          className={styles.panel}
+          data-state={state}
+          role="dialog"
+          aria-labelledby={titleId}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) finish();
+          }}
+        >
+          <NotificationsList
+            skin={styles}
+            titleId={titleId}
+            items={items}
+            loaded={loaded}
+            failed={failed}
+            acting={acting}
+            onOpenItem={openItem}
+            onConfirm={onConfirm}
+            onDismiss={onDismiss}
+            aside={
+              <>
+                {count > 0 && (
+                  <span className={styles.count} aria-hidden="true">
+                    {count}
+                  </span>
+                )}
+                <button type="button" className={styles.fold} onClick={fold} aria-label="Collapse notifications" title="Collapse">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+              </>
+            }
+          />
+        </section>
+      )}
+
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.button}
+        onClick={toggle}
+        tabIndex={shown ? undefined : -1}
+        aria-hidden={shown ? undefined : true}
+        aria-label={count > 0 ? `Notifications, ${count} new` : 'Notifications'}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-controls={isMounted ? panelId : undefined}
+      >
+        {pulse > 0 && <span key={`ring-${pulse}`} className={styles.ring} aria-hidden="true" />}
+        <span className={`${styles.glyph} ${styles.glyphBell}`} aria-hidden="true">
+          <svg ref={bellRef} className={styles.bell} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+            <path d="M18 16.25V10.5a6 6 0 0 0-12 0v5.75L4.5 18h15Z" />
+            <path d="M10 21a2.2 2.2 0 0 0 4 0" />
+          </svg>
+        </span>
+        <span className={`${styles.glyph} ${styles.glyphClose}`} aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+        {count > 0 && (
+          <span key={`badge-${count}`} className={styles.badge} aria-hidden="true">
+            {count > BADGE_MAX ? `${BADGE_MAX}+` : count}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
 
 const InboxPopup = () => {
   const { user } = useAuth();
   const { openModal } = useModalActions();
   const mobile = useMobileLayout();
   const uid = user?.uid ?? null;
-  const { items, acting } = useInbox(uid);
-  const [minimized, setMinimized] = useState<Record<string, boolean>>({});
-  // Minimized cards belong to the account that minimized them.
-  const [minimizedFor, setMinimizedFor] = useState(uid);
-  if (minimizedFor !== uid) {
-    setMinimizedFor(uid);
-    setMinimized({});
-  }
-  // What's on screen: `items`, plus recently removed ones while they animate out.
-  const shown = useLeavingItems(items, LEAVE_MS);
+  const { items, loaded, failed, acting } = useInbox(uid);
 
-  const stackRef = useRef<HTMLDivElement>(null);
-  const slotRefs = useRef(new Map<string, HTMLDivElement>());
-  const lastOffsets = useRef(new Map<string, number>());
-  const swipeRef = useRef<Swipe | null>(null);
-  const suppressClickRef = useRef(false);
+  // Desktop layout only; leaving it (a window narrowed to the phone layout) folds the panel.
+  if (!uid || mobile) return null;
 
-  // FLIP: when cards come and go, glide the others to their new spots instead of jumping.
-  useLayoutEffect(() => {
-    const stack = stackRef.current;
-    const previous = lastOffsets.current;
-    const next = new Map<string, number>();
-    if (!stack) {
-      lastOffsets.current = next;
-      return;
-    }
-    const stackTop = stack.getBoundingClientRect().top;
-    const animate = !prefersReducedMotion();
-    slotRefs.current.forEach((el, id) => {
-      const offset = el.getBoundingClientRect().top - stackTop;
-      next.set(id, offset);
-      const before = previous.get(id);
-      if (!animate || before === undefined) return;
-      const delta = before - offset;
-      if (Math.abs(delta) < 1) return;
-      // Restart any FLIP still in flight; leave CSS animations (enter/leave) alone.
-      el.getAnimations?.().forEach((a) => {
-        if (!('animationName' in a)) a.cancel();
-      });
-      el.animate([{ transform: `translate3d(0, ${delta}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], {
-        duration: 380,
-        easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
-      });
-    });
-    lastOffsets.current = next;
-  });
-
-  if (!user || mobile || shown.length === 0) return null;
-
-  const handleConfirm = (item: InboxItem) => {
+  const confirm = (item: InboxItem) => {
     if (acting.has(item.id) || item.type !== 'tv') return;
     haptic('success');
-    void confirmInboxItem(user.uid, item);
+    void confirmInboxItem(uid, item);
   };
 
-  const handleDismiss = (item: InboxItem) => {
+  const dismiss = (item: InboxItem) => {
     if (acting.has(item.id)) return;
     haptic('light');
-    void dismissInboxItem(user.uid, item);
-  };
-
-  const toggleMinimize = (id: string) => {
-    haptic('selection');
-    setMinimized((m) => ({ ...m, [id]: !m[id] }));
-  };
-
-  const openItem = (item: InboxItem) => openModal(item.reminderId, item.type);
-
-  // ---- Swipe a card sideways (touch only) to minimize it. Never confirms or dismisses. ----
-
-  const settleCard = (el: HTMLElement) => {
-    el.style.transition = 'transform 380ms var(--ease-ios), opacity 380ms var(--ease-ios)';
-    el.style.transform = '';
-    el.style.opacity = '';
-  };
-
-  const handlePointerDown = (e: PointerEvent<HTMLElement>, item: InboxItem) => {
-    if (e.pointerType !== 'touch' || !e.isPrimary || acting.has(item.id)) return;
-    swipeRef.current = {
-      id: item.id,
-      pointerId: e.pointerId,
-      el: e.currentTarget,
-      startX: e.clientX,
-      startY: e.clientY,
-      dx: 0,
-      active: false,
-      samples: [{ t: e.timeStamp, x: e.clientX }],
-    };
-  };
-
-  const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
-    const s = swipeRef.current;
-    if (!s || e.pointerId !== s.pointerId) return;
-    const dx = e.clientX - s.startX;
-    const dy = e.clientY - s.startY;
-    if (!s.active) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
-        swipeRef.current = null; // vertical: leave it to the page
-        return;
-      }
-      s.active = true;
-      s.el.setPointerCapture(e.pointerId);
-      s.el.style.transition = 'none';
-    }
-    s.dx = dx;
-    s.el.style.transform = `translate3d(${dx}px, 0, 0)`;
-    s.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(dx) / (s.el.offsetWidth * 1.1)));
-    s.samples.push({ t: e.timeStamp, x: e.clientX });
-    if (s.samples.length > 6) s.samples.shift();
-  };
-
-  const handlePointerEnd = (e: PointerEvent<HTMLElement>, cancelled = false) => {
-    const s = swipeRef.current;
-    if (!s || e.pointerId !== s.pointerId) return;
-    swipeRef.current = null;
-    if (!s.active) return;
-
-    // A swipe must never turn into a tap on whatever button it started on.
-    suppressClickRef.current = true;
-    window.setTimeout(() => {
-      suppressClickRef.current = false;
-    }, 350);
-
-    const last = s.samples[s.samples.length - 1];
-    const first = s.samples.find((sample) => last.t - sample.t <= 100) ?? last;
-    const velocity = last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
-    const width = s.el.offsetWidth;
-    const flung =
-      !cancelled &&
-      (Math.abs(s.dx) > width * SWIPE_DISTANCE ||
-        (Math.abs(velocity) > SWIPE_VELOCITY && Math.sign(velocity) === Math.sign(s.dx)));
-
-    if (!flung) {
-      settleCard(s.el);
-      return;
-    }
-
-    haptic('light');
-    const direction = Math.sign(s.dx) || 1;
-    s.el.style.transition = 'transform 200ms var(--ease-out), opacity 200ms var(--ease-out)';
-    s.el.style.transform = `translate3d(${direction * (width + 48)}px, 0, 0)`;
-    s.el.style.opacity = '0';
-    const { id } = s;
-    window.setTimeout(() => setMinimized((m) => ({ ...m, [id]: true })), 180);
-  };
-
-  const handleClickCapture = (e: MouseEvent<HTMLElement>) => {
-    if (!suppressClickRef.current) return;
-    e.preventDefault();
-    e.stopPropagation();
+    void dismissInboxItem(uid, item);
   };
 
   return (
-    <div ref={stackRef} className={styles.stack} aria-live="polite" aria-label="Reminders">
-      {shown.map(({ item, leaving }) => {
-        const isMin = !!minimized[item.id];
-        const isActing = acting.has(item.id);
-        const isTV = item.type === 'tv';
-        const epLabel = isTV ? `S${item.season}·E${item.episode}` : null;
-        const kicker = isTV
-          ? 'New episode'
-          : item.milestone === 'theaters'
-            ? 'Now in theaters'
-            : 'Out now in HD';
-        const titleId = `inbox-${item.id}-title`;
-
-        return (
-          <div
-            key={item.id}
-            ref={(el) => {
-              if (el) slotRefs.current.set(item.id, el);
-              else slotRefs.current.delete(item.id);
-            }}
-            className={cx(styles.slot, leaving && styles.leaving)}
-            aria-hidden={leaving || undefined}
-          >
-            {isMin ? (
-              <div key="pill" className={styles.pill}>
-                <span className={styles.pillDot} aria-hidden="true" />
-                <button
-                  type="button"
-                  className={styles.pillName}
-                  onClick={() => openItem(item)}
-                  title={`Open ${item.name}`}
-                >
-                  {item.name}
-                </button>
-                {epLabel && (
-                  <>
-                    <span className={styles.pillSep} aria-hidden="true">
-                      ·
-                    </span>
-                    <span className={styles.pillEp}>{epLabel}</span>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className={styles.pillExpand}
-                  onClick={() => toggleMinimize(item.id)}
-                  aria-label="Expand reminder"
-                  title="Expand reminder"
-                >
-                  <svg className={styles.pillChev} viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-              </div>
-            ) : (
-              <article
-                key="card"
-                className={styles.card}
-                aria-labelledby={titleId}
-                onPointerDown={(e) => handlePointerDown(e, item)}
-                onPointerMove={handlePointerMove}
-                onPointerUp={(e) => handlePointerEnd(e)}
-                onPointerCancel={(e) => handlePointerEnd(e, true)}
-                onClickCapture={handleClickCapture}
-              >
-                <div className={styles.cardHeader}>
-                  <div className={styles.headerText}>
-                    <span className={styles.kicker}>
-                      <span className={styles.liveDot} aria-hidden="true" />
-                      {kicker}
-                    </span>
-                    <button
-                      id={titleId}
-                      type="button"
-                      className={styles.cardTitle}
-                      onClick={() => openItem(item)}
-                      title={`Open ${item.name}`}
-                    >
-                      {item.name}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.iconBtn}
-                    onClick={() => toggleMinimize(item.id)}
-                    aria-label="Minimize"
-                    title="Minimize"
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M5 12h14" />
-                    </svg>
-                  </button>
-                </div>
-
-                {isTV ? (
-                  <>
-                    <div className={styles.cardBody}>
-                      <span className={styles.epBadge}>{epLabel}</span>
-                      <span className={styles.bodyText}>just dropped — have you watched it?</span>
-                    </div>
-                    <div className={styles.cardActions}>
-                      <button
-                        type="button"
-                        className={cx(styles.actionBtn, styles.primary)}
-                        onClick={() => handleConfirm(item)}
-                        disabled={isActing}
-                      >
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M5 12.5L10 17L19 8" />
-                        </svg>
-                        Watched
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.actionBtn}
-                        onClick={() => handleDismiss(item)}
-                        disabled={isActing}
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.cardBody}>
-                      <span className={styles.bodyText}>
-                        {item.milestone === 'theaters'
-                          ? 'is now showing in theaters.'
-                          : 'is now available to stream in HD.'}
-                      </span>
-                    </div>
-                    <div className={styles.cardActions}>
-                      <button
-                        type="button"
-                        className={cx(styles.actionBtn, styles.primary)}
-                        onClick={() => openItem(item)}
-                      >
-                        View
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.actionBtn}
-                        onClick={() => handleDismiss(item)}
-                        disabled={isActing}
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  </>
-                )}
-              </article>
-            )}
-          </div>
-        );
-      })}
-    </div>
+    <Dock
+      items={items}
+      loaded={loaded}
+      failed={failed}
+      acting={acting}
+      onExpand={retryInbox} // reconnects only if the listener had failed
+      onOpenItem={(item) => openModal(item.reminderId, item.type)}
+      onConfirm={confirm}
+      onDismiss={dismiss}
+    />
   );
 };
 

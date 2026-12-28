@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 
 export interface ActiveItem {
   id: number;
@@ -25,11 +25,50 @@ export interface ModalActions {
 const ModalActionsContext = createContext<ModalActions | null>(null);
 const ModalStateContext = createContext<ActiveItem | null>(null);
 
-function createActions(setActiveItem: (item: ActiveItem | null) => void): ModalActions {
+/*
+ * Shareable address: while a title is open the address bar shows /movie/[id] or
+ * /tv/[id] (the routes in app/), so copying it gives a link that opens the same
+ * sheet. Closing puts the page's own address back.
+ *
+ * The swap goes through History.prototype on purpose. Next wraps
+ * window.history.replaceState to feed its router, and the router must not hear
+ * about this: nothing navigated, and usePathname / useSearchParams changing
+ * under the page would reset its filters and nav state. The entry's state is
+ * passed back as it was (Next keeps its route tree there), plus the page's own
+ * address under BASE_KEY, so an entry left behind with a title address can be
+ * put right when the browser returns to it (see the popstate listener below).
+ */
+const TITLE_PATH = /^\/(movie|tv)\/\d+\/?$/;
+const BASE_KEY = '__watchBase';
+
+const here = () => window.location.pathname + window.location.search + window.location.hash;
+
+function swap(url: string, base: string | null): void {
+  try {
+    const state: Record<string, unknown> = { ...(window.history.state ?? {}) };
+    if (base === null) delete state[BASE_KEY];
+    else state[BASE_KEY] = base;
+    History.prototype.replaceState.call(window.history, state, '', url);
+  } catch {
+    // The address is a nicety: never let it break opening or closing a title.
+  }
+}
+
+function createActions(setActiveItem: (item: ActiveItem | null) => void): ModalActions & { reset: () => void } {
   const openListeners = new Set<() => void>();
   let open = false;
+  // The address to put back on close; null while nothing is open.
+  let base: string | null = null;
+  // True when the page itself is a title route (a shared link was loaded).
+  let routed = false;
   return {
     openModal: (id, type) => {
+      if (base === null) {
+        routed = TITLE_PATH.test(window.location.pathname);
+        base = routed ? '/' : here();
+      }
+      const url = `/${type}/${id}`;
+      if (window.location.pathname !== url) swap(url, routed ? null : base);
       open = true;
       setActiveItem({ id, type });
       // Listeners usually set state of their own; React batches it into the commit that opens the modal.
@@ -37,6 +76,23 @@ function createActions(setActiveItem: (item: ActiveItem | null) => void): ModalA
       for (const listener of [...openListeners]) listener();
     },
     closeModal: () => {
+      const back = base;
+      base = null;
+      // Only when the address is still ours: a navigation while the title was open already moved it.
+      if (back !== null && TITLE_PATH.test(window.location.pathname)) {
+        // On a title route the router believes it is on /movie/[id]: tell it, so the nav shows Home.
+        if (routed) window.history.replaceState(null, '', back);
+        else swap(back, null);
+      }
+      routed = false;
+      open = false;
+      setActiveItem(null);
+    },
+    // Back / forward left the page the title was opened on: drop it without touching the address.
+    reset: () => {
+      base = null;
+      routed = false;
+      if (!open) return;
       open = false;
       setActiveItem(null);
     },
@@ -59,6 +115,18 @@ export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [activeItem, setActiveItem] = useState<ActiveItem | null>(null);
   // Created once, so the actions context never changes and its consumers never re-render through it.
   const [actions] = useState(() => createActions(setActiveItem));
+
+  useEffect(() => {
+    // Capture, and registered before the router's own listener (child effects run
+    // first): by the time Next reads the address it is the entry's real one.
+    const onPop = (event: PopStateEvent) => {
+      actions.reset();
+      const kept = (event.state as Record<string, unknown> | null)?.[BASE_KEY];
+      if (typeof kept === 'string' && TITLE_PATH.test(window.location.pathname)) swap(kept, null);
+    };
+    window.addEventListener('popstate', onPop, true);
+    return () => window.removeEventListener('popstate', onPop, true);
+  }, [actions]);
 
   return (
     <ModalActionsContext.Provider value={actions}>

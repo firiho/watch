@@ -16,6 +16,7 @@ import TrailerPlayer from '@/components/trailer-player/trailer-player';
 import { IconArrowUpRight, IconClose } from '@/components/trailer-player/icons';
 import { ADMIN_NAME } from '@/lib/admin';
 import { haptic } from '@/lib/haptics';
+import { label as reminderLabel } from '@/lib/reminders';
 import { formatDisplayDate, formatRuntime } from '@/lib/format';
 import { ContentItem, Episode } from '@/lib/tmdb';
 import { selectBestYoutubeTrailer, TMDBVideo } from '@/lib/tmdb-video-util';
@@ -212,7 +213,7 @@ export default function MovieModal() {
   const { activeItem, closeModal, openModal } = useModal();
   const { isInList, addItem, removeItem, getRating, setRating } = useWatchlist();
   const { getRecommendation } = useRecommendations();
-  const { hasReminder } = useReminders();
+  const { reminders } = useReminders();
   const { toggleReminder, pending: addingRem } = useToggleReminder();
   const { user, isAdmin } = useAuth();
 
@@ -764,6 +765,8 @@ export default function MovieModal() {
   if (data) {
     const isTV = data.mediaType === 'tv';
     const inList = isInList(data.id);
+    const reminder = reminders[data.id] ?? null;
+    const reminderText = reminder ? reminderLabel(reminder, data.lastEpisode) : null;
     const rec = getRecommendation(data.id, data.mediaType);
     const backdropRaw = usableImage(data.backdrop);
     const heroBackdrop = tmdbSized(backdropRaw, 'w1280');
@@ -960,14 +963,14 @@ export default function MovieModal() {
                 {user && inList && !data.isHD && (
                   <button
                     type="button"
-                    className={`${styles.roundButton} ${styles.bellButton} ${hasReminder(data.id) ? styles.isOn : ''}`}
+                    className={`${styles.roundButton} ${styles.bellButton} ${reminder ? styles.isOn : ''}`}
                     onClick={handleToggleReminder}
                     aria-disabled={addingRem || undefined}
-                    aria-label={hasReminder(data.id) ? 'Remove reminder' : 'Set reminder'}
-                    aria-pressed={hasReminder(data.id)}
-                    title={hasReminder(data.id) ? 'Remove Reminder' : 'Set Reminder'}
+                    aria-label={reminderText ? `Reminder on: ${reminderText}. Change or remove` : 'Set reminder'}
+                    aria-pressed={!!reminder}
+                    title={reminderText ? `Reminder on: ${reminderText}` : 'Set Reminder'}
                   >
-                    <span key={hasReminder(data.id) ? 'on' : 'off'} className={styles.popIcon}>
+                    <span key={reminder ? 'on' : 'off'} className={styles.popIcon}>
                       <BellIcon />
                     </span>
                   </button>
