@@ -13,8 +13,9 @@ import { useToggleReminder } from '@/hooks/use-toggle-reminder';
 import { useBodyScrollLock } from '@/hooks/use-body-scroll-lock';
 import StarRating from '@/components/star-rating/star-rating';
 import TrailerPlayer from '@/components/trailer-player/trailer-player';
-import { IconArrowUpRight, IconClose } from '@/components/trailer-player/icons';
+import { IconArrowUpRight, IconCheck, IconClose, IconShare } from '@/components/trailer-player/icons';
 import { ADMIN_NAME } from '@/lib/admin';
+import { copy } from '@/lib/copy';
 import { haptic } from '@/lib/haptics';
 import { label as reminderLabel } from '@/lib/reminders';
 import { formatDisplayDate, formatRuntime } from '@/lib/format';
@@ -32,6 +33,8 @@ const DRAG_SLOP = 6;
 const ENTER_FALLBACK_MS = 800;
 const EXIT_FALLBACK_MS = 650;
 const MAX_PROVIDER_LOGOS = 3;
+/** How long the share button shows its check after copying the link. */
+const COPIED_MS = 1800;
 
 /* ---------------------------------------------------------------------------
  * Helpers
@@ -235,6 +238,7 @@ export default function MovieModal() {
   const [barVisible, setBarVisible] = useState(false);
   const [overviewExpanded, setOverviewExpanded] = useState(false);
   const [overviewClamped, setOverviewClamped] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const scrimRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -270,6 +274,7 @@ export default function MovieModal() {
     setCheckpointData(null);
     setBarVisible(false);
     setOverviewExpanded(false);
+    setCopied(false);
   }, []);
 
   // Open / switch / close transitions (before paint, so nothing flashes).
@@ -748,6 +753,36 @@ export default function MovieModal() {
       console.error('Error toggling watchlist:', error);
     } finally {
       setAdding(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const handleShare = async () => {
+    if (!rendered) return;
+    haptic('selection');
+    // The title's own address (see lib/share.ts), whatever page it was opened from.
+    const url = `${window.location.origin}/${rendered.type}/${rendered.id}`;
+    const year = data && /^\d{4}$/.test(data.year) ? ` (${data.year})` : '';
+    // Touch screens get the system share sheet. With a mouse, copying the link is the quicker path.
+    if (typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share(data ? { title: `${data.title}${year}`, url } : { url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // sheet dismissed
+        // Anything else (blocked, unsupported data): fall through to copying.
+      }
+    }
+    if (await copy(url)) {
+      setCopied(true);
+      toast.success('Link copied');
+    } else {
+      toast.error('Could not copy the link.');
     }
   };
 
@@ -1291,6 +1326,17 @@ export default function MovieModal() {
           <div className={styles.handle} data-sheet-handle aria-hidden="true">
             <span className={styles.grabber} />
           </div>
+          <button
+            type="button"
+            className={styles.shareButton}
+            onClick={handleShare}
+            aria-label={data ? `Share ${data.title}` : 'Share'}
+            title="Share"
+          >
+            <span key={copied ? 'copied' : 'share'} className={styles.popIcon}>
+              {copied ? <IconCheck /> : <IconShare />}
+            </span>
+          </button>
           <button type="button" className={styles.closeButton} onClick={closeModal} aria-label="Close">
             <IconClose />
           </button>

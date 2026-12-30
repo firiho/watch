@@ -87,7 +87,7 @@
   animation: contentIn var(--dur-slow) var(--ease-out) backwards;
 }
 
-/* ---- Pinned chrome: compact title bar, grabber, close ----
+/* ---- Pinned chrome: compact title bar, grabber, share, close ----
    A zero-height sticky layer at the top of the scroll container: its children
    hang off it absolutely, so they stay put while the content scrolls beneath. */
 
@@ -108,7 +108,8 @@
   align-items: center;
   justify-content: center;
   height: 60px;
-  padding: 0 76px;
+  /* The title stays centered and clear of share + close (14px + 40px + 10px + 40px, plus 22px). */
+  padding: 0 126px;
   background: rgba(11, 11, 12, 0.86);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
@@ -142,7 +143,8 @@
   display: none;
 }
 
-.closeButton {
+.closeButton,
+.shareButton {
   position: absolute;
   top: 14px;
   right: 14px;
@@ -171,19 +173,34 @@
   stroke-width: 2.2;
 }
 
-.closeButton:active {
+/* Share sits left of close with a 10px gap, so their 44px touch areas never meet. */
+.shareButton {
+  right: 64px;
+}
+
+/* The glyph fills more of its 24px grid than the ×: same visual weight at this size. */
+.shareButton svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2;
+}
+
+.closeButton:active,
+.shareButton:active {
   transform: scale(0.92);
   transition-duration: var(--dur-instant);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .closeButton:hover {
+  .closeButton:hover,
+  .shareButton:hover {
     background: rgba(255, 255, 255, 0.16);
     border-color: rgba(255, 255, 255, 0.32);
     transform: scale(1.06);
   }
 
-  .closeButton:hover:active {
+  .closeButton:hover:active,
+  .shareButton:hover:active {
     transform: scale(0.94);
   }
 }
@@ -192,7 +209,8 @@
    own, so it holds for the 40px and the 32px button, whatever the 1px border takes
    from the padding box that `inset` would resolve against. */
 @media (max-width: 768px), (pointer: coarse) {
-  .closeButton::before {
+  .closeButton::before,
+  .shareButton::before {
     content: '';
     position: absolute;
     top: 50%;
@@ -1641,7 +1659,7 @@
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
   }
 
-  /* 10px grabber zone + a 44px title row; the title clears the close button. */
+  /* 10px grabber zone + a 44px title row; the title clears share (left) and close (right). */
   .bar {
     height: 54px;
     padding: 10px calc(var(--pad) + var(--m-icon-btn) + 12px) 0;
@@ -1651,18 +1669,31 @@
     font-size: var(--m-text-headline);
   }
 
-  /* Centered on the bar's title row (y = 32px), right edge on the content gutter. */
-  .closeButton {
+  /* Centered on the bar's title row (y = 32px), outer edges on the content gutter: share
+     on the left, close on the right, like the two sides of an iOS navigation bar. */
+  .closeButton,
+  .shareButton {
     top: calc(32px - var(--m-icon-btn) / 2);
     right: var(--pad);
     width: var(--m-icon-btn);
     height: var(--m-icon-btn);
   }
 
+  .shareButton {
+    right: auto;
+    left: var(--pad);
+  }
+
   .closeButton svg {
     width: 15px;
     height: 15px;
     stroke-width: 2.5;
+  }
+
+  .shareButton svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 2.2;
   }
 
   /* Hero: edge to edge, 16:9 (capped in landscape, below) */

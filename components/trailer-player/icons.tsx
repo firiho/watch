@@ -68,6 +68,21 @@ export const IconClose = ({ className }: IconProps) => (
   </svg>
 );
 
+/** The iOS share glyph: an arrow rising out of a tray. */
+export const IconShare = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M12 14.5v-11" />
+    <path d="m8.25 7 3.75-3.75L15.75 7" />
+    <path d="M8.5 10.5h-1a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1" />
+  </svg>
+);
+
+export const IconCheck = ({ className }: IconProps) => (
+  <svg {...base} className={className}>
+    <path d="M5 12.5 10 17.5 19 7.5" />
+  </svg>
+);
+
 export const IconArrowUpRight = ({ className }: IconProps) => (
   <svg {...base} className={className}>
     <path d="M7.5 16.5l9-9" />
