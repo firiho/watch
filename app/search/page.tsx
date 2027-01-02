@@ -1,9 +1,9 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import MovieCard from '@/components/movie-card/movie-card';
 import MovieCardSkeleton from '@/components/movie-card/movie-card-skeleton';
 import SearchPageInput from '@/components/search-page-input/search-page-input';
 import { searchMulti } from '@/lib/tmdb';
+import Results from './results';
 import styles from '../collections.module.css';
 
 interface PageProps {
@@ -36,9 +36,9 @@ const NoResultsIcon = () => (
 );
 
 async function SearchResults({ query }: { query: string }) {
-  const results = await searchMulti(query);
+  const { items, more } = await searchMulti(query);
 
-  if (results.length === 0) {
+  if (items.length === 0) {
     return (
       <div className={styles.emptyState}>
         <div className={styles.emptyIcon}>
@@ -54,27 +54,13 @@ async function SearchResults({ query }: { query: string }) {
     );
   }
 
-  return (
-    <>
-      <div className={styles.resultsMeta}>
-        <span className={styles.resultsLabel}>
-          <span className={styles.resultsCount}>{results.length}</span> result{results.length !== 1 ? 's' : ''} for{' '}
-          <span className={styles.resultsQuery}>&ldquo;{query}&rdquo;</span>
-        </span>
-        <div className={styles.resultsDivider} />
-      </div>
-      <div className={styles.grid}>
-        {results.map((item, index) => (
-          <MovieCard key={`${item.mediaType}-${item.id}`} {...item} eager={index < 6} />
-        ))}
-      </div>
-    </>
-  );
+  return <Results query={query} items={items} more={more} />;
 }
 
 function SearchResultsSkeleton() {
   return (
     <>
+      <div className={styles.filterSkeleton} aria-hidden="true" />
       <div className={styles.resultsMeta} aria-hidden="true">
         <span className={styles.resultsMetaSkeleton} />
       </div>

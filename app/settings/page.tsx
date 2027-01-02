@@ -6,9 +6,9 @@ import { toast } from 'sonner';
 import { useAuth } from '@/context/auth-context';
 import { useProfile } from '@/context/profile-context';
 import { useReminders } from '@/context/reminder-context';
-import { Genre } from '@/lib/tmdb';
 import { haptic } from '@/lib/haptics';
 import pageStyles from '../collections.module.css';
+import Taste from './taste';
 import styles from './settings.module.css';
 
 /** `<input type="checkbox" switch>` renders a native switch in Safari 17.4+ (and ticks the iOS 18 haptic). */
@@ -55,18 +55,22 @@ function Icon({ name }: { name: 'bell' | 'send' | 'phone' | 'chevron' | 'check' 
   );
 }
 
+const SECTIONS = [
+  { id: 'profile', label: 'Profile' },
+  { id: 'taste', label: 'Taste' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'account', label: 'Account' },
+];
+
 function SettingsSkeleton() {
   return (
     <div className={styles.shell} aria-busy="true" aria-label="Loading settings">
-      <div className={`${styles.skeleton} ${styles.skeletonTitle}`} />
-      <div className={`${styles.skeleton} ${styles.skeletonText}`} />
       <div className={`${styles.skeleton} ${styles.skeletonIdentity}`} />
-      {[0, 1, 2].map((index) => (
-        <div key={index} className={styles.group}>
-          <div className={`${styles.skeleton} ${styles.skeletonGroupTitle}`} />
-          <div className={`${styles.skeleton} ${styles.skeletonCard}`} />
-        </div>
-      ))}
+      <div>
+        {[0, 1, 2].map((index) => (
+          <div key={index} className={`${styles.skeleton} ${styles.skeletonPanel}`} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -76,33 +80,17 @@ export default function SettingsPage() {
   const { profile, label, loading: profileLoading, updateProfile } = useProfile();
   const { telegramConnected, telegramSettings, openTelegramSetup, disconnectTelegram } = useReminders();
 
+  const savedName = profile?.displayName ?? '';
   const [name, setName] = useState('');
-  const [genres, setGenres] = useState<Genre[]>([]);
-  const [selectedGenres, setSelectedGenres] = useState<number[]>([]);
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [nameStatus, setNameStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [disconnecting, setDisconnecting] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const savedTimer = useRef<number | undefined>(undefined);
 
-  // Hydrate the form from the profile (once loaded / when it changes externally).
+  // Hydrate the field from the profile (once loaded / when it changes externally).
   useEffect(() => {
-    setName(profile?.displayName ?? '');
-    setSelectedGenres(profile?.favoriteGenres ?? []);
-  }, [profile?.displayName, profile?.favoriteGenres]);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/genres?type=movie')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active) setGenres(data.genres || []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    setName(savedName);
+  }, [savedName]);
 
   useEffect(() => () => window.clearTimeout(savedTimer.current), []);
 
@@ -111,29 +99,22 @@ export default function SettingsPage() {
     if (!telegramConnected) setConfirmingDisconnect(false);
   }, [telegramConnected]);
 
-  const toggleGenre = (id: number) => {
-    haptic('selection');
-    setSelectedGenres((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]));
-  };
-
-  const dirty =
-    name.trim() !== (profile?.displayName ?? '') ||
-    JSON.stringify([...selectedGenres].sort()) !== JSON.stringify([...(profile?.favoriteGenres ?? [])].sort());
-
-  const handleSaveProfile = async () => {
-    if (savingProfile) return;
-    haptic('light');
-    setSavingProfile(true);
+  // Saved when the field is left (or on Enter).
+  const saveName = async () => {
+    const next = name.trim();
+    if (next === savedName) {
+      setName(savedName);
+      return;
+    }
+    window.clearTimeout(savedTimer.current);
+    setNameStatus('saving');
     try {
-      await updateProfile({ displayName: name.trim(), favoriteGenres: selectedGenres });
-      toast.success('Profile saved');
-      setJustSaved(true);
-      window.clearTimeout(savedTimer.current);
-      savedTimer.current = window.setTimeout(() => setJustSaved(false), SAVED_FLASH_MS);
+      await updateProfile({ displayName: next });
+      setNameStatus('saved');
+      savedTimer.current = window.setTimeout(() => setNameStatus('idle'), SAVED_FLASH_MS);
     } catch {
-      toast.error('Could not save profile. Please try again.');
-    } finally {
-      setSavingProfile(false);
+      setNameStatus('idle');
+      toast.error('Could not save your name. Please try again.');
     }
   };
 
@@ -193,116 +174,78 @@ export default function SettingsPage() {
   return (
     <main className={pageStyles.page}>
       <div className={styles.shell}>
-        <header className={styles.header}>
+        <aside className={styles.side}>
           <h1 className={pageStyles.title}>Settings</h1>
-          <p className={pageStyles.description}>Manage your profile, notifications, and account.</p>
-        </header>
-
-        <section className={styles.identity} aria-label="Signed in as">
-          <span className={styles.avatar} aria-hidden="true">
-            {initial || <Icon name="user" />}
-          </span>
-          <span className={styles.identityText}>
-            <span className={styles.identityName}>{label}</span>
-            {user.phoneNumber && label !== user.phoneNumber && (
-              <span className={styles.identityMeta}>{user.phoneNumber}</span>
-            )}
-          </span>
-        </section>
-
-        {/* Profile: name + favorite genres share one save action */}
-        <div className={styles.profileBlock}>
-          <section className={styles.group} aria-labelledby="settings-profile-title">
-            <h2 id="settings-profile-title" className={styles.groupTitle}>Profile</h2>
-            <div className={styles.card}>
-              <label className={`${styles.row} ${styles.inputRow}`} htmlFor="displayName">
-                <span className={styles.rowLabel}>Display name</span>
-                <input
-                  id="displayName"
-                  className={styles.rowInput}
-                  type="text"
-                  placeholder={profileLoading ? 'Loading…' : 'Add a name'}
-                  value={name}
-                  maxLength={40}
-                  autoComplete="nickname"
-                  autoCapitalize="words"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  enterKeyHint="done"
-                  disabled={profileLoading}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                  }}
-                />
-              </label>
-            </div>
-            <p className={styles.groupFooter}>How you appear across Watch.</p>
-          </section>
-
-          <section className={styles.group} aria-labelledby="settings-genres-title">
-            <h2 id="settings-genres-title" className={styles.groupTitle}>
-              Favorite genres
-              {selectedGenres.length > 0 && <span className={styles.groupCount}>{selectedGenres.length} selected</span>}
-            </h2>
-            <div className={`${styles.card} ${styles.cardPadded}`}>
-              <div className={styles.chips}>
-                {genres.length === 0
-                  ? Array.from({ length: 12 }).map((_, index) => (
-                      <span key={index} className={`${styles.skeleton} ${styles.chipSkeleton}`} aria-hidden="true" />
-                    ))
-                  : genres.map((g) => {
-                      const selected = selectedGenres.includes(g.id);
-                      return (
-                        <button
-                          key={g.id}
-                          type="button"
-                          className={`${styles.chip} ${selected ? styles.chipActive : ''}`}
-                          onClick={() => toggleGenre(g.id)}
-                          aria-pressed={selected}
-                        >
-                          <span className={styles.chipCheck} aria-hidden="true">
-                            <Icon name="check" />
-                          </span>
-                          {g.name}
-                        </button>
-                      );
-                    })}
-                {genres.length === 0 && <span className="sr-only">Loading genres…</span>}
-              </div>
-            </div>
-            <p className={styles.groupFooter}>Pick favorite genres to tailor what you see.</p>
-          </section>
-
-          <div className={`${styles.saveRow} ${dirty ? styles.saveRowDirty : ''}`}>
-            <button
-              type="button"
-              className={`${styles.saveButton} ${justSaved && !dirty ? styles.saveButtonDone : ''}`}
-              onClick={handleSaveProfile}
-              disabled={!dirty || savingProfile}
-              aria-live="polite"
-            >
-              {savingProfile ? (
-                <>
-                  <span className={styles.spinner} aria-hidden="true" />
-                  Saving…
-                </>
-              ) : justSaved && !dirty ? (
-                <>
-                  <Icon name="check" />
-                  Saved
-                </>
-              ) : (
-                'Save profile'
+          <div className={styles.identity}>
+            <span className={styles.avatar} aria-hidden="true">
+              {initial || <Icon name="user" />}
+            </span>
+            <span className={styles.identityText}>
+              <span className={styles.identityName}>{label}</span>
+              {user.phoneNumber && label !== user.phoneNumber && (
+                <span className={styles.identityMeta}>{user.phoneNumber}</span>
               )}
-            </button>
+            </span>
           </div>
-        </div>
+          <nav className={styles.nav} aria-label="Settings sections">
+            {SECTIONS.map(({ id, label: text }) => (
+              <a key={id} href={`#${id}`} className={styles.navLink}>
+                {text}
+              </a>
+            ))}
+          </nav>
+        </aside>
 
-        {/* Notifications */}
-        <section className={styles.group} aria-labelledby="settings-notifications-title">
-          <h2 id="settings-notifications-title" className={styles.groupTitle}>Notifications</h2>
-          <div className={styles.card}>
+        <div>
+          <section id="profile" className={styles.panel} aria-labelledby="settings-profile-title">
+            <h2 id="settings-profile-title" className={styles.panelTitle}>Profile</h2>
+            <label className={styles.fieldLabel} htmlFor="displayName">
+              Display name
+            </label>
+            <div className={styles.field}>
+              <input
+                id="displayName"
+                className={styles.input}
+                type="text"
+                placeholder={profileLoading ? 'Loading…' : 'Add a name'}
+                value={name}
+                maxLength={40}
+                autoComplete="nickname"
+                autoCapitalize="words"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                disabled={profileLoading}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={saveName}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+              />
+              <span className={styles.fieldStatus} role="status">
+                {nameStatus === 'saving' && 'Saving…'}
+                {nameStatus === 'saved' && (
+                  <>
+                    <Icon name="check" />
+                    Saved
+                  </>
+                )}
+              </span>
+            </div>
+          </section>
+
+          <section id="taste" className={styles.panel} aria-labelledby="settings-taste-title">
+            <h2 id="settings-taste-title" className={styles.panelTitle}>Taste</h2>
+            <p className={styles.panelText}>Pick the genres you love, and the ones you never want to see.</p>
+            <Taste />
+          </section>
+
+          <section id="notifications" className={styles.panel} aria-labelledby="settings-notifications-title">
+            <h2 id="settings-notifications-title" className={styles.panelTitle}>Notifications</h2>
+            <p className={styles.panelText}>
+              Reminders always show up in-app. Connect Telegram to also get a push message when a title hits
+              theaters, drops in HD, or a new episode airs.
+            </p>
             <div className={styles.row}>
               <span className={`${styles.rowIcon} ${styles.rowIconAccent}`}>
                 <Icon name="bell" />
@@ -377,17 +320,10 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
-          </div>
-          <p className={styles.groupFooter}>
-            Reminders always show up in-app. Connect Telegram to also get a push message when a title hits
-            theaters, drops in HD, or a new episode airs.
-          </p>
-        </section>
+          </section>
 
-        {/* Account */}
-        <section className={styles.group} aria-labelledby="settings-account-title">
-          <h2 id="settings-account-title" className={styles.groupTitle}>Account</h2>
-          <div className={styles.card}>
+          <section id="account" className={styles.panel} aria-labelledby="settings-account-title">
+            <h2 id="settings-account-title" className={styles.panelTitle}>Account</h2>
             <div className={styles.row}>
               <span className={`${styles.rowIcon} ${styles.rowIconNeutral}`}>
                 <Icon name="phone" />
@@ -398,9 +334,8 @@ export default function SettingsPage() {
             <button type="button" className={`${styles.row} ${styles.rowButton} ${styles.rowDanger}`} onClick={() => signOut()}>
               Sign out
             </button>
-          </div>
-          <p className={styles.groupFooter}>You&apos;re signed in with your phone number.</p>
-        </section>
+          </section>
+        </div>
       </div>
     </main>
   );

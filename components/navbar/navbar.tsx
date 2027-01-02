@@ -111,9 +111,8 @@ const Navbar = () => {
   const links = [
     { href: '/movies', label: 'Movies' },
     { href: '/tv-shows', label: 'TV Shows' },
-    ...(user ? [{ href: '/watchlist', label: 'My List' }] : []),
-    // Public, so it shows signed out too — numbered after My List when that's visible.
     { href: '/recs', label: 'Recs' },
+    ...(user ? [{ href: '/watchlist', label: 'My List' }] : []),
   ];
 
   const onAuthPage = pathname === '/auth' || pathname.startsWith('/auth/');

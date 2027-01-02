@@ -1,29 +1,13 @@
 /* List pages (My List, Recs). Shared header, grid and empty states live in
    ../collections.module.css; this file only holds what's list-specific. */
 
-/* ListFilters slot inside the collection header */
-.filters {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* Signed-out gate: centered in the space between the top bar and the bottom
    of the viewport (or the tab bar on mobile). */
 .gate {
   min-height: 62vh;
 }
 
-@media (max-width: 1080px) {
-  .filters {
-    justify-content: flex-start;
-  }
-}
-
 @media (max-width: 768px) {
-  .filters {
-    display: block;
-  }
-
   .gate {
     min-height: calc(100dvh - var(--nav-h) - var(--safe-top) - var(--tabbar-offset) - 60px);
   }

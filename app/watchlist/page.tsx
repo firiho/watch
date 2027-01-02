@@ -8,7 +8,9 @@ import { useWatchlist } from '@/context/watchlist-context';
 import { useAuth } from '@/context/auth-context';
 import { useReminders } from '@/context/reminder-context';
 import ListFilters, { MediaFilter, RatingFilter } from '@/components/list-filters/list-filters';
+import SearchField from '@/components/search-field/search-field';
 import { haptic } from '@/lib/haptics';
+import { matches } from '@/lib/narrow';
 import styles from '../collections.module.css';
 import listStyles from './watchlist.module.css';
 
@@ -59,6 +61,7 @@ export default function MyListPage() {
   // Live items from the watchlist subscription, so ratings and add/remove show instantly.
   const { items, loading } = useWatchlist();
   const { hasReminder } = useReminders();
+  const [query, setQuery] = useState('');
   const [filterReminders, setFilterReminders] = useState(false);
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>(null);
@@ -69,13 +72,15 @@ export default function MyListPage() {
     const matchesRating =
       ratingFilter === null ||
       (ratingFilter === 'unrated' ? !item.rating : item.rating === ratingFilter);
-    return matchesReminder && matchesMedia && matchesRating;
+    return matchesReminder && matchesMedia && matchesRating && matches(`${item.title} ${item.original_title ?? ''}`, query);
   });
 
-  const hasActiveFilters = filterReminders || mediaFilter !== 'all' || ratingFilter !== null;
+  const search = query.trim();
+  const hasActiveFilters = search !== '' || filterReminders || mediaFilter !== 'all' || ratingFilter !== null;
 
   const clearFilters = () => {
     haptic('light');
+    setQuery('');
     setFilterReminders(false);
     setMediaFilter('all');
     setRatingFilter(null);
@@ -87,7 +92,7 @@ export default function MyListPage() {
         <h1 className={styles.title}>My List</h1>
         <p className={styles.description}>Your personal collection of must-watch titles. Keep track of everything you want to see.</p>
       </div>
-      {filters && <div className={`${styles.filterWrapper} ${listStyles.filters}`}>{filters}</div>}
+      {filters && <div className={`${styles.filterWrapper} ${styles.tools}`}>{filters}</div>}
     </header>
   );
 
@@ -130,16 +135,19 @@ export default function MyListPage() {
   return (
     <main className={styles.page}>
       {renderHeader(
-        <ListFilters
-          media={mediaFilter}
-          onMediaChange={setMediaFilter}
-          rating={ratingFilter}
-          onRatingChange={setRatingFilter}
-          showUnrated
-          remindersOnly={filterReminders}
-          onRemindersOnlyChange={setFilterReminders}
-          count={items.length}
-        />
+        <>
+          <SearchField value={query} onChange={setQuery} placeholder="Search my list" />
+          <ListFilters
+            media={mediaFilter}
+            onMediaChange={setMediaFilter}
+            rating={ratingFilter}
+            onRatingChange={setRatingFilter}
+            showUnrated
+            remindersOnly={filterReminders}
+            onRemindersOnlyChange={setFilterReminders}
+            count={displayedItems.length}
+          />
+        </>
       )}
 
       {loading ? (
@@ -149,7 +157,7 @@ export default function MyListPage() {
           <div className={styles.emptyIcon}>
             {filterReminders ? <BellIcon /> : hasActiveFilters ? <FilterIcon /> : <BookmarkIcon />}
           </div>
-          <h2 className={styles.emptyTitle}>{hasActiveFilters ? 'No matches for current filters' : 'Your list is empty'}</h2>
+          <h2 className={styles.emptyTitle}>{search ? `Nothing in your list for “${search}”` : hasActiveFilters ? 'No matches for current filters' : 'Your list is empty'}</h2>
           <p className={styles.emptyText}>
             {hasActiveFilters
               ? 'Try changing or clearing filters to see more titles in your list.'
@@ -157,7 +165,7 @@ export default function MyListPage() {
           </p>
           {hasActiveFilters ? (
             <button type="button" className={styles.emptyAction} onClick={clearFilters}>
-              Clear filters
+              {search ? 'Clear search and filters' : 'Clear filters'}
             </button>
           ) : (
             <Link href="/movies" className={styles.emptyAction}>

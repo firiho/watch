@@ -1,0 +1,220 @@
+/* Genre picker: one grid, two meanings (favorite / hidden). */
+
+.taste {
+  --tone-rgb: var(--accent-rgb);
+}
+
+.taste[data-mode='hidden'] {
+  --tone-rgb: 255, 122, 122;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+/* ---- Favorites / Hidden switch ---------------------------------------------- */
+
+.modes {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mode {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+/* 44px tap target around the 36px pill (the track's padding is the overhang). */
+.mode::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.mode svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mode[aria-pressed='true'] {
+  background: rgba(var(--tone-rgb), 0.16);
+  color: rgb(var(--tone-rgb));
+}
+
+.count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.clear {
+  min-height: var(--tap);
+  padding: 0 8px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+/* ---- Genre tiles ------------------------------------------------------------ */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-primary);
+  font-size: 14.5px;
+  font-weight: 500;
+  text-align: left;
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.tile:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-instant);
+}
+
+.tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  animation: pop var(--dur-base) var(--ease-spring) both;
+}
+
+.badge svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tile[data-state='favorite'] {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: #e3fff8;
+}
+
+.tile[data-state='favorite'] .badge {
+  color: var(--accent-color);
+}
+
+.tile[data-state='hidden'] {
+  background: rgba(255, 122, 122, 0.09);
+  color: var(--text-muted);
+}
+
+.tile[data-state='hidden'] .name {
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 122, 122, 0.7);
+}
+
+.tile[data-state='hidden'] .badge {
+  color: #ff8f8f;
+}
+
+.note {
+  max-width: 62ch;
+  margin: 16px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode[aria-pressed='false']:hover,
+  .clear:hover {
+    color: var(--text-white);
+  }
+
+  .tile:not([data-state]):hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.085);
+    color: var(--text-white);
+  }
+
+  .tile[data-state='favorite']:hover {
+    background: rgba(var(--accent-rgb), 0.2);
+  }
+
+  .tile[data-state='hidden']:hover {
+    background: rgba(255, 122, 122, 0.14);
+  }
+}
+
+@media (max-width: 768px) {
+  .bar {
+    margin-bottom: 14px;
+  }
+
+  .mode {
+    padding: 0 14px;
+    font-size: var(--m-text-subhead);
+  }
+
+  .clear {
+    font-size: var(--m-text-subhead);
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile {
+    height: var(--tap);
+    padding: 0 12px;
+    border-radius: var(--m-radius-control);
+    font-size: var(--m-text-subhead);
+  }
+
+  .note {
+    font-size: var(--m-text-footnote);
+  }
+}

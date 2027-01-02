@@ -1,3 +1,6 @@
+import { parse, spread } from './genres';
+import { order } from './narrow';
+
 export interface ContentItem {
   id: number;
   title: string;
@@ -10,6 +13,8 @@ export interface ContentItem {
   quality?: string;
   mediaType: 'movie' | 'tv';
   genres?: Genre[];
+  /** TMDB genre ids, as list endpoints return them (details carry `genres` instead). */
+  genreIds?: number[];
   runtime?: number;
   status?: string;
   tagline?: string;
@@ -110,8 +115,26 @@ function mapRecommendations(results: any[] = [], fallbackType: 'movie' | 'tv'): 
         image: `${IMAGE_BASE_URL}${item.poster_path}`,
         description: item.overview,
         mediaType,
+        genreIds: item.genre_ids,
       };
     });
+}
+
+// Maps a movie or TV entry from TMDB's discover and search lists.
+function toItem(item: any, mediaType: 'movie' | 'tv'): ContentItem {
+  return {
+    id: item.id,
+    title: item.title || item.name,
+    year: (item.release_date || item.first_air_date)?.split('-')[0] || 'N/A',
+    releaseDate: item.release_date || item.first_air_date || undefined,
+    rating: typeof item.vote_average === 'number' ? item.vote_average.toFixed(1) : '0.0',
+    image: `${IMAGE_BASE_URL}${item.poster_path}`,
+    backdrop: `https://image.tmdb.org/t/p/w780${item.backdrop_path}`,
+    description: item.overview,
+    mediaType,
+    genreIds: item.genre_ids,
+    voteCount: item.vote_count,
+  };
 }
 
 // TMDB stores release dates as calendar days but serializes them as midnight-UTC
@@ -190,10 +213,17 @@ function isReleased(dateStr?: string): boolean {
   return parsed <= today;
 }
 
+/** Three pages, so a top-10 rail still fills up after hidden genres are taken out. */
+async function trending(path: string): Promise<any[]> {
+  const pages = await Promise.all([1, 2, 3].map((page) => tmdbFetch(`/trending/${path}?language=en-US&page=${page}`)));
+  const byId = new Map(pages.flatMap((page) => page.results).map((item: any) => [item.id, item]));
+  return [...byId.values()];
+}
+
 export async function getTrendingMovies(): Promise<ContentItem[]> {
   try {
-    const data = await tmdbFetch('/trending/movie/week?language=en-US');
-    return data.results
+    const results = await trending('movie/week');
+    return results
       .filter((movie: any) => isReleased(movie.release_date))
       .map((movie: any) => ({
         id: movie.id,
@@ -205,6 +235,7 @@ export async function getTrendingMovies(): Promise<ContentItem[]> {
         backdrop: `https://image.tmdb.org/t/p/w780${movie.backdrop_path}`,
         description: movie.overview,
         mediaType: 'movie',
+        genreIds: movie.genre_ids,
       }));
   } catch (error) {
     console.error('Error fetching trending movies:', error);
@@ -214,8 +245,8 @@ export async function getTrendingMovies(): Promise<ContentItem[]> {
 
 export async function getTrendingTVShows(): Promise<ContentItem[]> {
   try {
-    const data = await tmdbFetch('/trending/tv/day?language=en-US');
-    return data.results
+    const results = await trending('tv/day');
+    return results
       .filter((tv: any) => isReleased(tv.first_air_date))
       .map((tv: any) => ({
         id: tv.id,
@@ -227,6 +258,7 @@ export async function getTrendingTVShows(): Promise<ContentItem[]> {
         backdrop: `https://image.tmdb.org/t/p/w780${tv.backdrop_path}`,
         description: tv.overview,
         mediaType: 'tv',
+        genreIds: tv.genre_ids,
       }));
   } catch (error) {
     console.error('Error fetching popular TV shows:', error);
@@ -234,7 +266,7 @@ export async function getTrendingTVShows(): Promise<ContentItem[]> {
   }
 }
 
-export async function getFeaturedContent(): Promise<ContentItem[]> {
+export async function getFeaturedContent(blocked: number[] = []): Promise<ContentItem[]> {
   try {
     const data = await tmdbFetch('/trending/all/day?language=en-US');
     const today = new Date();
@@ -244,6 +276,7 @@ export async function getFeaturedContent(): Promise<ContentItem[]> {
       .filter((item: any) => {
         if (item.media_type !== 'movie' && item.media_type !== 'tv') return false;
         if (!item.backdrop_path) return false;
+        if (item.genre_ids?.some((id: number) => blocked.includes(id))) return false;
 
         const releaseDate = item.release_date || item.first_air_date;
         if (!releaseDate) return false;
@@ -263,6 +296,7 @@ export async function getFeaturedContent(): Promise<ContentItem[]> {
         image: `https://image.tmdb.org/t/p/original${item.backdrop_path}`,
         description: item.overview,
         mediaType: item.media_type as 'movie' | 'tv',
+        genreIds: item.genre_ids,
       }));
   } catch (error) {
     console.error('Error fetching featured content:', error);
@@ -270,43 +304,48 @@ export async function getFeaturedContent(): Promise<ContentItem[]> {
   }
 }
 
-// Personalized hero content: popular, already-released movies matching ANY of the
-// given (favorite) genre ids, with a usable landscape backdrop. Returns [] when
-// no genres are given so callers can fall back to the default featured content.
-export async function getFeaturedByGenres(genreIds: number[]): Promise<ContentItem[]> {
+// Personalized hero content: popular, already-released movies and shows matching ANY of
+// the favorite genres and none of the blocked ones, with a usable landscape backdrop.
+// Returns [] when no genres are given so callers can fall back to the default content.
+export async function getFeaturedByGenres(genreIds: number[], blocked: number[] = []): Promise<ContentItem[]> {
   const ids = genreIds.filter((id) => Number.isInteger(id));
   if (ids.length === 0) return [];
 
-  try {
-    const today = new Date().toISOString().split('T')[0];
-    const params = new URLSearchParams({
-      include_adult: 'false',
-      language: 'en-US',
-      page: '1',
-      sort_by: 'popularity.desc',
-      with_genres: ids.join('|'), // '|' = match ANY of these genres
-      'primary_release_date.lte': today,
-      'vote_count.gte': '50',
-    });
+  const today = new Date().toISOString().split('T')[0];
 
-    const data = await tmdbFetch(`/discover/movie?${params.toString()}`);
-    return (data.results || [])
-      .filter((item: any) => item.backdrop_path)
-      .slice(0, 5)
-      .map((item: any) => ({
-        id: item.id,
-        title: item.title || item.name,
-        year: (item.release_date || item.first_air_date)?.split('-')[0] || 'N/A',
-        releaseDate: item.release_date || item.first_air_date || undefined,
-        rating: typeof item.vote_average === 'number' ? item.vote_average.toFixed(1) : '0.0',
-        image: `https://image.tmdb.org/t/p/original${item.backdrop_path}`,
-        description: item.overview,
-        mediaType: 'movie' as const,
-      }));
-  } catch (error) {
-    console.error('Error fetching featured by genres:', error);
-    return [];
-  }
+  const popular = async (type: 'movie' | 'tv'): Promise<ContentItem[]> => {
+    try {
+      const params = new URLSearchParams({
+        include_adult: 'false',
+        language: 'en-US',
+        page: '1',
+        sort_by: 'popularity.desc',
+        with_genres: spread(ids).join('|'), // '|' = match ANY of these genres
+        [type === 'movie' ? 'primary_release_date.lte' : 'first_air_date.lte']: today,
+        'vote_count.gte': '50',
+      });
+      if (blocked.length > 0) params.set('without_genres', blocked.join(','));
+
+      const data = await tmdbFetch(`/discover/${type}?${params.toString()}`);
+      return (data.results || [])
+        .filter((item: any) => item.backdrop_path)
+        .slice(0, 5)
+        .map((item: any) => ({
+          ...toItem(item, type),
+          image: `https://image.tmdb.org/t/p/original${item.backdrop_path}`,
+        }));
+    } catch (error) {
+      console.error(`Error fetching featured ${type} by genres:`, error);
+      return [];
+    }
+  };
+
+  // Alternate movies and shows. Genres only one of them has (Horror, Reality) fill up from that side.
+  const [movies, shows] = await Promise.all([popular('movie'), popular('tv')]);
+  return Array.from({ length: 5 }, (_, i) => [movies[i], shows[i]])
+    .flat()
+    .filter(Boolean)
+    .slice(0, 5);
 }
 
 export interface WatchProvider {
@@ -376,6 +415,8 @@ export interface DiscoverFilters {
   country?: string;
   // Canonical sort key: 'popular' | 'top_rated' | 'newest' | 'most_reviewed'
   sortBy?: string;
+  /** Comma-separated genre ids to leave out. */
+  hide?: string;
 }
 
 export interface DiscoverResult {
@@ -427,6 +468,12 @@ export async function discoverContent(
       params.append('with_genres', filters.genre);
     }
 
+    // A genre picked in the filter wins over one hidden in settings.
+    const hide = parse(filters.hide ?? null).filter((id) => String(id) !== filters.genre);
+    if (hide.length > 0) {
+      params.append('without_genres', hide.join(','));
+    }
+
     if (filters.country) {
       params.append('with_origin_country', filters.country.toUpperCase());
     }
@@ -446,17 +493,7 @@ export async function discoverContent(
     }
 
     const data = await tmdbFetch(`/discover/${type}?${params.toString()}`);
-    const results: ContentItem[] = (data.results || []).map((item: any) => ({
-      id: item.id,
-      title: item.title || item.name,
-      year: (item.release_date || item.first_air_date)?.split('-')[0] || 'N/A',
-      releaseDate: item.release_date || item.first_air_date || undefined,
-      rating: typeof item.vote_average === 'number' ? item.vote_average.toFixed(1) : '0.0',
-      image: `${IMAGE_BASE_URL}${item.poster_path}`,
-      backdrop: `https://image.tmdb.org/t/p/w780${item.backdrop_path}`,
-      description: item.overview,
-      mediaType: type,
-    }));
+    const results: ContentItem[] = (data.results || []).map((item: any) => toItem(item, type));
 
     return {
       results,
@@ -639,24 +676,69 @@ export async function getTVSeasonDetails(id: number, seasonNumber: number): Prom
   }
 }
 
-export async function searchMulti(query: string): Promise<ContentItem[]> {
+/** TMDB returns 20 results a page; filters need more than the first page to work with. */
+const SEARCH_MAX_PAGES = 8;
+
+async function searchPages(endpoint: string): Promise<{ results: any[]; more: boolean }> {
+  const first = await tmdbFetch(`${endpoint}&page=1`);
+  const total = first.total_pages || 1;
+  const rest = await Promise.allSettled(
+    Array.from({ length: Math.min(total, SEARCH_MAX_PAGES) - 1 }, (_, i) => tmdbFetch(`${endpoint}&page=${i + 2}`))
+  );
+  const pages = [first, ...rest.flatMap((page) => (page.status === 'fulfilled' ? [page.value] : []))];
+
+  // Titles can shift between pages as TMDB re-ranks them.
+  const seen = new Set<string>();
+  const results = pages
+    .flatMap((page) => page.results || [])
+    .filter((item: any) => {
+      const key = `${item.media_type}-${item.id}`;
+      return !seen.has(key) && seen.add(key);
+    });
+
+  return { results, more: total > SEARCH_MAX_PAGES };
+}
+
+const SEARCH_PAGE_SIZE = 20;
+
+// Search within movies or within TV, narrowed by the same filters as discover. TMDB's search
+// only takes a year, so genre and sort are applied here; it has no usable country.
+export async function searchTitles(
+  type: 'movie' | 'tv',
+  query: string,
+  filters: DiscoverFilters,
+  page = 1
+): Promise<DiscoverResult> {
+  const params = new URLSearchParams({ query, include_adult: 'false', language: 'en-US' });
+  if (filters.year) params.set(type === 'movie' ? 'primary_release_year' : 'first_air_date_year', filters.year);
+
+  const { results } = await searchPages(`/search/${type}?${params.toString()}`);
+  const items = order(
+    results
+      .filter((item) => !filters.genre || item.genre_ids?.includes(Number(filters.genre)))
+      .map((item) => toItem(item, type)),
+    filters.sortBy
+  );
+
+  return {
+    results: items.slice((page - 1) * SEARCH_PAGE_SIZE, page * SEARCH_PAGE_SIZE),
+    page,
+    totalPages: Math.ceil(items.length / SEARCH_PAGE_SIZE),
+  };
+}
+
+/** `more`: TMDB has further matches beyond the ones returned. */
+export async function searchMulti(query: string): Promise<{ items: ContentItem[]; more: boolean }> {
   try {
-    const data = await tmdbFetch(`/search/multi?query=${encodeURIComponent(query)}&language=en-US&page=1&include_adult=false`);
-    return data.results
-      .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv')
-      .map((item: any) => ({
-        id: item.id,
-        title: item.title || item.name,
-        year: (item.release_date || item.first_air_date)?.split('-')[0] || 'N/A',
-        releaseDate: item.release_date || item.first_air_date || undefined,
-        rating: item.vote_average?.toFixed(1) || '0.0',
-        image: `${IMAGE_BASE_URL}${item.poster_path}`,
-        backdrop: `https://image.tmdb.org/t/p/w780${item.backdrop_path}`,
-        description: item.overview,
-        mediaType: item.media_type as 'movie' | 'tv',
-      }));
+    const { results, more } = await searchPages(
+      `/search/multi?query=${encodeURIComponent(query)}&language=en-US&include_adult=false`
+    );
+    const items = results
+      .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      .map((item) => toItem(item, item.media_type));
+    return { items, more };
   } catch (error) {
     console.error(`Error searching multi for ${query}:`, error);
-    return [];
+    return { items: [], more: false };
   }
 }

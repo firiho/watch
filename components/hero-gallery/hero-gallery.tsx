@@ -140,7 +140,7 @@ const HeroGallery = ({ items: initialItems }: HeroGalleryProps) => {
   const userPaused = useSyncExternalStore(subscribeUserPaused, getUserPaused, getServerUserPaused);
   const { isInList, addItem, removeItem } = useWatchlist();
   const { user } = useAuth();
-  const { profile } = useProfile();
+  const { profile, blocked } = useProfile();
   const { openModal, activeItem } = useModal();
 
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -150,11 +150,12 @@ const HeroGallery = ({ items: initialItems }: HeroGalleryProps) => {
 
   const favoriteGenres = profile?.favoriteGenres;
   const genresKey = favoriteGenres?.join(',') ?? '';
+  const blockedKey = blocked.join(',');
 
-  // Personalize the hero with the user's favorite genres when signed in.
+  // Personalize the hero with the user's favorite and hidden genres when signed in.
   // Falls back to the server-provided trending items otherwise.
   useEffect(() => {
-    if (!user || !genresKey) {
+    if (!user || (!genresKey && !blockedKey)) {
       setItems(initialItems);
       setSlide(INITIAL_SLIDE);
       setSeen(new Set([0, 1]));
@@ -162,7 +163,7 @@ const HeroGallery = ({ items: initialItems }: HeroGalleryProps) => {
     }
 
     let active = true;
-    fetch(`/api/featured?genres=${genresKey}`)
+    fetch(`/api/featured?genres=${genresKey}&hide=${blockedKey}`)
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
@@ -177,7 +178,7 @@ const HeroGallery = ({ items: initialItems }: HeroGalleryProps) => {
     return () => {
       active = false;
     };
-  }, [user, genresKey, initialItems]);
+  }, [user, genresKey, blockedKey, initialItems]);
 
   const count = items.length;
   const current = count > 0 ? slide.current % count : 0;

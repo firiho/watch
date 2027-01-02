@@ -8,9 +8,10 @@ import { useAuth } from '@/context/auth-context';
 import { useRecommendations } from '@/context/recommendations-context';
 import ListFilters, { MediaFilter, RatingFilter } from '@/components/list-filters/list-filters';
 import { ADMIN_NAME } from '@/lib/admin';
+import SearchField from '@/components/search-field/search-field';
 import { haptic } from '@/lib/haptics';
+import { matches } from '@/lib/narrow';
 import styles from '../collections.module.css';
-import listStyles from '../watchlist/watchlist.module.css';
 
 const iconProps = {
   viewBox: '0 0 24 24',
@@ -45,6 +46,7 @@ const AlertIcon = () => (
 export default function RecsPage() {
   const { isAdmin } = useAuth();
   const { recommendations, loading, error } = useRecommendations();
+  const [query, setQuery] = useState('');
   const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
   const [starFilter, setStarFilter] = useState<RatingFilter>(null);
 
@@ -57,13 +59,15 @@ export default function RecsPage() {
   const displayedItems = sorted.filter((rec) => {
     const matchesMedia = mediaFilter === 'all' || rec.media_type === mediaFilter;
     const matchesStars = starFilter === null || rec.stars === starFilter;
-    return matchesMedia && matchesStars;
+    return matchesMedia && matchesStars && matches(rec.title, query);
   });
 
-  const hasActiveFilters = mediaFilter !== 'all' || starFilter !== null;
+  const search = query.trim();
+  const hasActiveFilters = search !== '' || mediaFilter !== 'all' || starFilter !== null;
 
   const clearFilters = () => {
     haptic('light');
+    setQuery('');
     setMediaFilter('all');
     setStarFilter(null);
   };
@@ -77,14 +81,15 @@ export default function RecsPage() {
             {isAdmin ? 'Your public page. Rate titles in My List to add them.' : 'Watched, rated, recommended.'}
           </p>
         </div>
-        <div className={`${styles.filterWrapper} ${listStyles.filters}`}>
+        <div className={`${styles.filterWrapper} ${styles.tools}`}>
+          <SearchField value={query} onChange={setQuery} placeholder="Search recs" />
           <ListFilters
             media={mediaFilter}
             onMediaChange={setMediaFilter}
             rating={starFilter}
             onRatingChange={setStarFilter}
             tone="accent"
-            count={recommendations.length}
+            count={displayedItems.length}
           />
         </div>
       </header>
@@ -110,7 +115,7 @@ export default function RecsPage() {
         <div className={styles.emptyState}>
           <div className={styles.emptyIcon}>{hasActiveFilters ? <FilterIcon /> : <StarIcon />}</div>
           <h2 className={styles.emptyTitle}>
-            {hasActiveFilters ? 'No matches for current filters' : 'No recommendations yet'}
+            {search ? `No recs for “${search}”` : hasActiveFilters ? 'No matches for current filters' : 'No recommendations yet'}
           </h2>
           <p className={styles.emptyText}>
             {hasActiveFilters
@@ -121,7 +126,7 @@ export default function RecsPage() {
           </p>
           {hasActiveFilters ? (
             <button type="button" className={styles.emptyAction} onClick={clearFilters}>
-              Clear filters
+              {search ? 'Clear search and filters' : 'Clear filters'}
             </button>
           ) : isAdmin ? (
             <Link href="/watchlist" className={styles.emptyAction}>

@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { useModal, type ActiveItem } from '@/context/modal-context';
 import { useWatchlist } from '@/context/watchlist-context';
 import { useAuth } from '@/context/auth-context';
+import { useProfile } from '@/context/profile-context';
+import { allowed } from '@/lib/genres';
 import { useReminders } from '@/context/reminder-context';
 import { useRecommendations } from '@/context/recommendations-context';
 import { useToggleReminder } from '@/hooks/use-toggle-reminder';
@@ -219,6 +221,7 @@ export default function MovieModal() {
   const { reminders } = useReminders();
   const { toggleReminder, pending: addingRem } = useToggleReminder();
   const { user, isAdmin } = useAuth();
+  const { blocked } = useProfile();
 
   // Presentation: the last item stays rendered while the sheet animates out.
   const [rendered, setRendered] = useState<ActiveItem | null>(null);
@@ -813,7 +816,7 @@ export default function MovieModal() {
     const runtimeText = isTV ? null : formatRuntime(data.runtime);
     const seasonText = isTV && seasons.length > 0 ? `${seasons.length} Season${seasons.length > 1 ? 's' : ''}` : null;
     const cast = data.cast ?? [];
-    const recommendations = data.recommendations ?? [];
+    const recommendations = allowed(data.recommendations ?? [], blocked);
     const showRatingPanel = (rec && !isAdmin) || !!user;
 
     const facts: Fact[] = [];

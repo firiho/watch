@@ -4,6 +4,8 @@ import { doc, setDoc } from 'firebase/firestore';
 export interface UserProfile {
   displayName?: string;
   favoriteGenres?: number[];
+  /** Genres kept out of Home, Movies, TV Shows and "More Like This". */
+  hiddenGenres?: number[];
   updatedAt?: string;
 }
 

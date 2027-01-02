@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import MovieCard from '@/components/movie-card/movie-card';
 import MovieCardSkeleton from '@/components/movie-card/movie-card-skeleton';
+import { useProfile } from '@/context/profile-context';
 import { ContentItem } from '@/lib/tmdb';
 import gridStyles from '@/app/collections.module.css';
 import styles from './discover-grid.module.css';
@@ -23,7 +24,11 @@ const DiscoverGrid = ({ type }: DiscoverGridProps) => {
   const year = searchParams.get('year') || '';
   const country = searchParams.get('country') || '';
   const sortBy = searchParams.get('sortBy') || 'popular';
-  const filterKey = `${type}|${genre}|${year}|${country}|${sortBy}`;
+  const query = searchParams.get('q')?.trim() || '';
+  // Searching by name shows everything; hidden genres only apply to browsing.
+  const { blocked } = useProfile();
+  const hide = query ? '' : blocked.join(',');
+  const filterKey = `${type}|${genre}|${year}|${country}|${sortBy}|${hide}|${query}`;
 
   const [items, setItems] = useState<ContentItem[]>([]);
   const [page, setPage] = useState(1);
@@ -44,9 +49,11 @@ const DiscoverGrid = ({ type }: DiscoverGridProps) => {
       if (genre) params.set('genre', genre);
       if (year) params.set('year', year);
       if (country) params.set('country', country);
+      if (hide) params.set('hide', hide);
+      if (query) params.set('q', query);
       return `/api/discover?${params.toString()}`;
     },
-    [type, genre, year, country, sortBy]
+    [type, genre, year, country, sortBy, hide, query]
   );
 
   // Reset + load page 1 whenever the filters change.
@@ -153,8 +160,12 @@ const DiscoverGrid = ({ type }: DiscoverGridProps) => {
     return (
       <div className={gridStyles.noResults}>
         <span className={gridStyles.noResultsIcon}>{type === 'tv' ? '📺' : '🎬'}</span>
-        No {type === 'tv' ? 'shows' : 'movies'} found matching your filters.
-        <span className={gridStyles.noResultsText}>Try adjusting your filters</span>
+        {query
+          ? `No ${type === 'tv' ? 'shows' : 'movies'} found for “${query}”`
+          : `No ${type === 'tv' ? 'shows' : 'movies'} found matching your filters.`}
+        <span className={gridStyles.noResultsText}>
+          {query ? 'Check the spelling, or reset any filters' : 'Try adjusting your filters'}
+        </span>
       </div>
     );
   }

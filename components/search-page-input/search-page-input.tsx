@@ -1,26 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import styles from './search-page-input.module.css';
+import SearchField from '@/components/search-field/search-field';
 
 interface SearchPageInputProps {
   /** The current `?q=` value; prefills the field and keeps it in sync. */
   initialQuery?: string;
 }
-
-const SearchIcon = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="11" cy="11" r="7" />
-    <path d="m20 20-3.5-3.5" />
-  </svg>
-);
-
-const ClearIcon = () => (
-  <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-    <path d="M3 3l6 6M9 3 3 9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-);
 
 /**
  * The search field at the top of /search. Submits to `/search?q=` (the same
@@ -29,7 +16,6 @@ const ClearIcon = () => (
  */
 export default function SearchPageInput({ initialQuery = '' }: SearchPageInputProps) {
   const router = useRouter();
-  const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initialQuery);
   const [syncedQuery, setSyncedQuery] = useState(initialQuery);
@@ -54,8 +40,7 @@ export default function SearchPageInput({ initialQuery = '' }: SearchPageInputPr
   const trimmed = value.trim();
   const isDirty = trimmed !== '' && trimmed !== initialQuery;
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = () => {
     if (!trimmed) {
       inputRef.current?.focus();
       return;
@@ -70,60 +55,16 @@ export default function SearchPageInput({ initialQuery = '' }: SearchPageInputPr
     });
   };
 
-  const handleClear = () => {
-    setValue('');
-    inputRef.current?.focus();
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    // Escape on an empty field leaves it (the browser clears a non-empty one).
-    if (e.key === 'Escape' && !value) inputRef.current?.blur();
-  };
-
   return (
-    <form
-      role="search"
-      action="/search"
-      method="get"
-      className={styles.form}
+    <SearchField
+      value={value}
+      onChange={setValue}
       onSubmit={handleSubmit}
-      data-pending={isPending || undefined}
-    >
-      <label htmlFor={inputId} className="sr-only">
-        Search movies and TV shows
-      </label>
-      <span className={styles.leading} aria-hidden="true">
-        {isPending ? <span className={styles.spinner} /> : <SearchIcon />}
-      </span>
-      <input
-        ref={inputRef}
-        id={inputId}
-        name="q"
-        type="search"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder="Search movies & TV shows"
-        enterKeyHint="search"
-        inputMode="search"
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        className={styles.input}
-      />
-      {isDirty && (
-        <kbd className={styles.hint} aria-hidden="true">
-          ↵
-        </kbd>
-      )}
-      {value && (
-        <button type="button" className={styles.clear} onClick={handleClear} aria-label="Clear search">
-          <span className={styles.clearDot}>
-            <ClearIcon />
-          </span>
-        </button>
-      )}
-    </form>
+      action="/search"
+      pending={isPending}
+      hint={isDirty}
+      inputRef={inputRef}
+      placeholder="Search movies & TV shows"
+    />
   );
 }

@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFeaturedByGenres } from '@/lib/tmdb';
+import { getFeaturedByGenres, getFeaturedContent } from '@/lib/tmdb';
+import { parse } from '@/lib/genres';
 
 export async function GET(req: NextRequest) {
-  const genresParam = req.nextUrl.searchParams.get('genres') || '';
-  const genreIds = genresParam
-    .split(',')
-    .map((g) => Number(g.trim()))
-    .filter((g) => Number.isInteger(g) && g > 0);
+  const genres = parse(req.nextUrl.searchParams.get('genres'));
+  const hide = parse(req.nextUrl.searchParams.get('hide'));
 
-  const results = await getFeaturedByGenres(genreIds);
+  const results = genres.length > 0 ? await getFeaturedByGenres(genres, hide) : await getFeaturedContent(hide);
   return NextResponse.json({ results });
 }

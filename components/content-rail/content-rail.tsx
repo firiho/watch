@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import Link from 'next/link';
 import MovieCard from '../movie-card/movie-card';
+import { useProfile } from '@/context/profile-context';
+import { allowed } from '@/lib/genres';
 import { ContentItem } from '@/lib/tmdb';
 import styles from './content-rail.module.css';
 
@@ -54,7 +56,8 @@ const ContentRail = ({ title, data, href }: ContentRailProps) => {
   const [dragging, setDragging] = useState(false);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
-  const items = data.slice(0, 10);
+  const { blocked } = useProfile();
+  const items = allowed(data, blocked).slice(0, 10);
 
   // Track the scroll position so the arrows hide at either end.
   useEffect(() => {
