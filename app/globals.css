@@ -97,12 +97,12 @@
    * iOS numbers on purpose: Inter renders larger than SF Pro at the same px, and
    * our titles are heavier. Desktop rules never use these.
    * ------------------------------------------------------------------------- */
-  --m-text-large-title: 34px; /* page titles (Movies, My List, Recs, Settings, a person's name):
-                                 always the biggest text on the screen, as iOS large titles are */
+  --m-text-large-title: 26px; /* page titles (Movies, My List, Recs, Settings, a person's name):
+                                 a clear step above the 18px wordmark, without shouting over it */
   --m-text-hero: 28px;        /* featured-slide title (long titles may step down) */
   --m-text-title1: 24px;      /* the title in a detail sheet */
-  --m-text-title2: 20px;      /* section headers: rails, Known For, Filmography */
-  --m-text-title3: 18px;      /* sections inside sheets: Cast, Episodes, More Like This */
+  --m-text-title2: 18px;      /* section headers: rails, Known For, Filmography */
+  --m-text-title3: 17px;      /* sections inside sheets: Cast, Episodes, More Like This */
   --m-text-headline: 16px;    /* emphasized row titles, sheet headers */
   --m-text-body: 15px;        /* paragraphs: overviews, subtitles, bios */
   --m-text-control: 15px;     /* button labels */
@@ -112,7 +112,7 @@
   --m-text-caption2: 11px;    /* uppercase micro-labels */
   --m-text-tab: 10px;         /* tab bar labels */
   --m-weight-title: 700;      /* section and sheet titles stop at bold: 800 reads oversized in Inter */
-  --m-weight-large-title: 800; /* page titles only: they must out-rank everything else on screen */
+  --m-weight-large-title: 700;
 
   --m-control-lg: 44px;       /* primary buttons: hero CTAs, Watch on, Sign in */
   --m-control-md: 36px;       /* secondary buttons and pills: Play trailer, Read more, Show all */
@@ -120,6 +120,9 @@
   --m-chip: 28px;             /* small tags (genres) */
   --m-icon-btn: 36px;         /* circular icon buttons in bars and sheets (hit area stays --tap) */
   --m-radius-control: 12px;   /* rounded-rect buttons */
+
+  /* Title + date under every poster. Fixed, so grid rows and rail numbers line up. */
+  --card-caption: 46px;
 }
 
 @media (max-width: 1080px) {
@@ -156,6 +159,14 @@
 @media (max-width: 420px) {
   :root {
     --gutter: 16px;
+  }
+}
+
+/* Phones use one typeface. The code-style face is a desktop accent; at phone sizes, mixed
+   into small labels, it only adds noise. Set on <body>, where next/font defines the variable. */
+@media (max-width: 768px) {
+  body[class] {
+    --font-mono: var(--font-sans);
   }
 }
 

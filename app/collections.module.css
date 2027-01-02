@@ -10,7 +10,7 @@
   /* Side padding, exposed so edge-to-edge scrollers can bleed past it. */
   --page-x: clamp(18px, 5vw, 100px);
   min-height: 100vh;
-  padding-top: calc(var(--nav-h) + var(--safe-top) + 70px);
+  padding-top: calc(var(--nav-h) + var(--safe-top) + 48px);
   padding-bottom: 80px;
   padding-left: calc(var(--page-x) + var(--safe-left));
   padding-right: calc(var(--page-x) + var(--safe-right));
@@ -23,8 +23,8 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 40px;
-  margin-bottom: 50px;
-  padding-bottom: 40px;
+  margin-bottom: 36px;
+  padding-bottom: 28px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
@@ -34,19 +34,29 @@
 }
 
 .title {
-  margin: 0 0 12px;
-  font-size: 52px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -1px;
+  margin: 0 0 10px;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   color: var(--text-white);
+}
+
+/* How many titles are showing, as a quiet note beside the page title. */
+.titleCount {
+  margin-left: 0.5em;
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--text-muted);
 }
 
 .description {
   max-width: 480px;
   margin: 0;
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.55;
   color: var(--text-secondary);
   overflow-wrap: break-word; /* long search queries */
 }
@@ -63,7 +73,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 16px;
+  gap: 12px;
 }
 
 .tools > form {
@@ -82,7 +92,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols, 5), minmax(0, 1fr));
-  gap: var(--grid-gap, 30px);
+  gap: var(--grid-gap, 32px 24px);
   margin-top: 10px;
   align-items: start;
 }
@@ -343,7 +353,7 @@
 @media (max-width: 1200px) {
   .grid {
     --grid-cols: 4;
-    --grid-gap: 24px;
+    --grid-gap: 28px 20px;
   }
 }
 
@@ -376,34 +386,45 @@
 @media (max-width: 900px) {
   .grid {
     --grid-cols: 3;
-    --grid-gap: 20px;
+    --grid-gap: 24px 18px;
   }
 }
 
 @media (max-width: 768px) {
   .page {
     --page-x: var(--gutter);
-    padding-top: calc(var(--nav-h) + var(--safe-top) + 20px);
+    padding-top: calc(var(--nav-h) + var(--safe-top) + 10px);
     padding-bottom: 40px;
   }
 
-  /* iOS large-title rhythm: title, a short gap, description, controls. Sizes come
-     from the mobile scale in globals.css. */
+  /* Title, search, one row of filters, then posters. The search field and the chips carry
+     4px and 6px of invisible tap area, which is most of the space between the rows. */
   .discoverHeader {
-    gap: 16px;
-    margin-bottom: 20px;
+    gap: 8px;
+    margin-bottom: 8px;
     padding-bottom: 0;
     border-bottom: 0;
   }
 
-  /* Page titles stay the biggest, heaviest text on screen: 800 here is a deliberate
-     exception to the scale's 700 title weight. */
+  /* The intro copy is desktop-only: on a phone it just pushes the posters down. */
+  .titleGroup .description {
+    display: none;
+  }
+
+  .titleGroup .title {
+    margin-bottom: 0;
+  }
+
+  .titleCount {
+    font-size: var(--m-text-control);
+  }
+
   .title {
     margin-bottom: 8px;
     font-size: var(--m-text-large-title);
     font-weight: var(--m-weight-large-title);
-    line-height: 1.08;
-    letter-spacing: -0.025em;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
   }
 
   .description {
@@ -413,7 +434,7 @@
   }
 
   .tools {
-    gap: 8px;
+    gap: 0;
   }
 
   .tools > form {
@@ -426,23 +447,27 @@
 
   .grid {
     --grid-cols: 3;
-    --grid-gap: 14px 12px;
+    --grid-gap: 16px 12px;
     margin-top: 0;
   }
 
   .resultFilters,
   .filterSkeleton {
-    margin-bottom: 12px;
+    margin-top: -8px;
+    margin-bottom: 4px;
   }
 
   .filterSkeleton {
     height: var(--tap);
   }
 
+  .resultsDivider {
+    display: none;
+  }
+
   .resultsMeta {
-    gap: 12px;
-    margin-bottom: 14px;
-    font-size: var(--m-text-caption);
+    margin-bottom: 12px;
+    font-size: var(--m-text-footnote);
   }
 
   /* DiscoverGrid's title is a bare text node, so it takes the title size from here. */
@@ -518,6 +543,6 @@
 @media (max-width: 599px) {
   .grid {
     --grid-cols: 2;
-    --grid-gap: 12px;
+    --grid-gap: 16px 12px;
   }
 }

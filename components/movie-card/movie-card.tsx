@@ -306,20 +306,22 @@ const MovieCard = ({
 
         {/* Flambeau's public rating, on every card that has one */}
         {rec && (
-          <span className={styles.recBadge}>
-            <span className={styles.recLabel}>Rec</span>
-            <StarRating value={rec.stars} size="xs" tone="accent" className={styles.recStars} />
-          </span>
+          <span className={styles.recBadge}>Rec {rec.stars}★</span>
         )}
+      </div>
 
-        <div className={styles.simpleTitle}>
-          <h3 className={styles.title}>{title}</h3>
-          {formattedReleaseDate && <p className={styles.simpleReleaseDate}>{formattedReleaseDate}</p>}
+      <div className={styles.caption}>
+        <h3 className={styles.title}>{title}</h3>
+        <p className={styles.captionMeta}>
+          {formattedReleaseDate || (hasYear && year)}
           {/* The admin's own rating already shows as the Rec badge */}
           {user && !isAdmin && inList && myRating && (
-            <StarRating value={myRating} size="xs" className={styles.simpleRating} />
+            <span className={styles.mine}>
+              <span className="sr-only">You rated it </span>
+              {myRating}★
+            </span>
           )}
-        </div>
+        </p>
       </div>
 
       {/* The whole card is one real button: tap / click / Enter / Space open the detail modal. */}

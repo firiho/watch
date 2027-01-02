@@ -339,9 +339,10 @@
 }
 
 .knownForRole {
-  margin: 10px 2px 0;
+  /* Third line of the card's caption. */
+  margin: 1px 0 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.35;
   color: var(--text-muted);
   white-space: nowrap;
@@ -745,7 +746,8 @@
 .skeletonCard {
   width: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: 8px;
+  margin-bottom: var(--card-caption);
+  border-radius: var(--radius-sm);
 }
 
 @keyframes skeletonShimmer {
@@ -968,7 +970,6 @@
   }
 
   .knownForRole {
-    margin-top: 8px;
     font-size: var(--m-text-caption);
   }
 
@@ -983,8 +984,16 @@
   .segment {
     gap: 6px;
     min-height: var(--m-control-sm);
-    padding: 0 13px;
+    padding: 0 12px;
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.09);
     font-size: var(--m-text-footnote);
+  }
+
+  /* Same filled pills as the filter chips on the other pages. */
+  .segmentActive {
+    background: rgba(var(--accent-rgb), 0.16);
+    color: var(--accent-color);
   }
 
   /* 44px-tall hit area around the 32px pill. `inset` resolves against the padding box inside

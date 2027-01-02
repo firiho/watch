@@ -12,8 +12,6 @@ interface StarRatingProps {
   tone?: 'gold' | 'accent';
   /** Accessible name for the interactive group. */
   label?: string;
-  /** Tooltip per star; defaults to rating wording. */
-  getTitle?: (star: number, isCurrent: boolean) => string;
   className?: string;
 }
 
@@ -24,8 +22,6 @@ const StarIcon = () => (
     <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
   </svg>
 );
-
-const defaultTitle = (star: number, isCurrent: boolean) => (isCurrent ? 'Clear rating' : `Rate ${star}/5`);
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
 
@@ -45,7 +41,6 @@ const StarRating = ({
   size = 'sm',
   tone = 'gold',
   label = 'Your rating',
-  getTitle = defaultTitle,
   className,
 }: StarRatingProps) => {
   // Mouse hover and keyboard focus each preview a rating; touch never does
@@ -164,7 +159,7 @@ const StarRating = ({
             className={cx(styles.star, styles.button, n <= shown && styles.filled)}
             aria-label={`${n} star${n > 1 ? 's' : ''}`}
             aria-pressed={isCurrent}
-            title={getTitle(n, isCurrent)}
+            title={isCurrent ? 'Clear rating' : `Rate ${n}/5`}
             tabIndex={n === tabStop ? 0 : -1}
             onPointerEnter={(e) => {
               if (e.pointerType === 'mouse') setHovered(n);

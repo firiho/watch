@@ -36,7 +36,9 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: clamp(26px, 5vw, 32px);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -92,8 +94,8 @@
 
 .railWrapper {
   --room-top: 56px; /* expanded card starts 10% above the poster + its shadow */
-  --room-bottom: 224px; /* expanded card (tallest: signed in, rated, in My List) + shadow */
-  --rail-tail: 28px; /* visible space under the posters (numbers dip into it) */
+  --room-bottom: 180px; /* expanded card (tallest: signed in, rated, in My List) + shadow */
+  --rail-tail: 12px; /* visible space under the captions */
   --rail-gap: 80px;
   position: relative;
   display: flow-root; /* contains the rail's negative margins */
@@ -148,7 +150,7 @@
 .bigNumber {
   position: absolute;
   left: -55px; /* peeks out from behind the poster */
-  bottom: -20px;
+  bottom: calc(var(--card-caption) - 20px); /* digits stand on the poster's bottom edge */
   z-index: 0;
   font-size: clamp(140px, 15vw, 190px);
   font-weight: 900;
@@ -175,7 +177,7 @@
 .navArea {
   position: absolute;
   top: 0;
-  bottom: var(--rail-tail);
+  bottom: calc(var(--rail-tail) + var(--card-caption));
   z-index: 10;
   display: flex;
   align-items: center;
@@ -308,12 +310,11 @@
 
   .railWrapper {
     --rail-gap: 52px;
-    --rail-tail: 22px;
   }
 
   .bigNumber {
     left: -40px;
-    bottom: -12px;
+    bottom: calc(var(--card-caption) - 12px);
     -webkit-text-stroke-width: 1.5px;
   }
 
@@ -334,20 +335,19 @@
 @media (hover: none) and (pointer: coarse) and (min-width: 769px) and (max-height: 500px) {
   .railWrapper {
     --rail-gap: 40px;
-    --rail-tail: 18px;
   }
 
   .rail {
     --card-w: clamp(
       120px,
-      calc((100svh - var(--nav-h) - var(--safe-top) - var(--safe-bottom) - 76px) / 1.5),
+      calc((100svh - var(--nav-h) - var(--safe-top) - var(--safe-bottom) - 76px - var(--card-caption)) / 1.5),
       200px
     );
   }
 
   .bigNumber,
   .bigNumber.twoDigit {
-    bottom: calc(var(--card-w) * -0.06);
+    bottom: calc(var(--card-caption) - var(--card-w) * 0.06);
     font-size: calc(var(--card-w) * 0.7);
   }
 
@@ -396,8 +396,8 @@
 
   .railWrapper {
     --room-top: 6px; /* press-scale headroom only: no hover panel on touch */
-    --room-bottom: 14px;
-    --rail-tail: 4px;
+    --room-bottom: 6px;
+    --rail-tail: 0px;
     --rail-gap: 10px;
     overflow: visible;
   }
@@ -434,7 +434,7 @@
   .bigNumber,
   .bigNumber.twoDigit {
     left: -3px;
-    bottom: -3px;
+    bottom: calc(var(--card-caption) - 3px);
     font-size: calc(var(--card-w) * 0.7);
     letter-spacing: -0.05em;
     color: rgba(255, 255, 255, 0.03);

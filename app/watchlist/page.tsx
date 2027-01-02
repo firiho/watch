@@ -7,7 +7,7 @@ import MovieCardSkeleton from '@/components/movie-card/movie-card-skeleton';
 import { useWatchlist } from '@/context/watchlist-context';
 import { useAuth } from '@/context/auth-context';
 import { useReminders } from '@/context/reminder-context';
-import ListFilters, { MediaFilter, RatingFilter } from '@/components/list-filters/list-filters';
+import FilterChips from '@/components/filter-bar/filter-chips';
 import SearchField from '@/components/search-field/search-field';
 import { haptic } from '@/lib/haptics';
 import { matches } from '@/lib/narrow';
@@ -56,43 +56,43 @@ const ArrowIcon = () => (
   </svg>
 );
 
+const NO_FILTERS = { type: '', rating: '', reminders: '' };
+
 export default function MyListPage() {
   const { user, loading: authLoading } = useAuth();
   // Live items from the watchlist subscription, so ratings and add/remove show instantly.
   const { items, loading } = useWatchlist();
   const { hasReminder } = useReminders();
   const [query, setQuery] = useState('');
-  const [filterReminders, setFilterReminders] = useState(false);
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
-  const [ratingFilter, setRatingFilter] = useState<RatingFilter>(null);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const { type, rating, reminders } = filters;
 
   const displayedItems = items.filter((item) => {
-    const matchesReminder = !filterReminders || hasReminder(item.id);
-    const matchesMedia = mediaFilter === 'all' || item.media_type === mediaFilter;
-    const matchesRating =
-      ratingFilter === null ||
-      (ratingFilter === 'unrated' ? !item.rating : item.rating === ratingFilter);
+    const matchesReminder = !reminders || hasReminder(item.id);
+    const matchesMedia = !type || item.media_type === type;
+    const matchesRating = !rating || (rating === 'unrated' ? !item.rating : item.rating === Number(rating));
     return matchesReminder && matchesMedia && matchesRating && matches(`${item.title} ${item.original_title ?? ''}`, query);
   });
 
   const search = query.trim();
-  const hasActiveFilters = search !== '' || filterReminders || mediaFilter !== 'all' || ratingFilter !== null;
+  const hasActiveFilters = Boolean(search || type || rating || reminders);
 
   const clearFilters = () => {
     haptic('light');
     setQuery('');
-    setFilterReminders(false);
-    setMediaFilter('all');
-    setRatingFilter(null);
+    setFilters(NO_FILTERS);
   };
 
-  const renderHeader = (filters?: ReactNode) => (
+  const renderHeader = (tools?: ReactNode) => (
     <header className={styles.discoverHeader}>
       <div className={styles.titleGroup}>
-        <h1 className={styles.title}>My List</h1>
+        <h1 className={styles.title}>
+          My List
+          {user && !loading && <span className={styles.titleCount}>{displayedItems.length}</span>}
+        </h1>
         <p className={styles.description}>Your personal collection of must-watch titles. Keep track of everything you want to see.</p>
       </div>
-      {filters && <div className={`${styles.filterWrapper} ${styles.tools}`}>{filters}</div>}
+      {tools && <div className={`${styles.filterWrapper} ${styles.tools}`}>{tools}</div>}
     </header>
   );
 
@@ -137,15 +137,44 @@ export default function MyListPage() {
       {renderHeader(
         <>
           <SearchField value={query} onChange={setQuery} placeholder="Search my list" />
-          <ListFilters
-            media={mediaFilter}
-            onMediaChange={setMediaFilter}
-            rating={ratingFilter}
-            onRatingChange={setRatingFilter}
-            showUnrated
-            remindersOnly={filterReminders}
-            onRemindersOnlyChange={setFilterReminders}
-            count={displayedItems.length}
+          <FilterChips
+            fields={[
+              {
+                key: 'type',
+                name: 'Filter by type',
+                value: type,
+                options: [
+                  { value: '', label: 'Movies & TV' },
+                  { value: 'movie', label: 'Movies' },
+                  { value: 'tv', label: 'TV Shows' },
+                ],
+              },
+              {
+                key: 'rating',
+                name: 'Filter by your rating',
+                value: rating,
+                options: [
+                  { value: '', label: 'Any Rating' },
+                  ...[5, 4, 3, 2, 1].map((count) => ({ value: String(count), label: `${count} ★` })),
+                  { value: 'unrated', label: 'Unrated' },
+                ],
+              },
+              {
+                key: 'reminders',
+                name: 'Only titles with reminders',
+                toggle: true,
+                value: reminders,
+                options: [{ value: '', label: 'Reminders' }],
+              },
+            ]}
+            onChange={(key, value) => {
+              haptic('selection');
+              setFilters((prev) => ({ ...prev, [key]: value }));
+            }}
+            onReset={() => {
+              haptic('light');
+              setFilters(NO_FILTERS);
+            }}
           />
         </>
       )}
@@ -155,7 +184,7 @@ export default function MyListPage() {
       ) : displayedItems.length === 0 ? (
         <div className={styles.emptyState}>
           <div className={styles.emptyIcon}>
-            {filterReminders ? <BellIcon /> : hasActiveFilters ? <FilterIcon /> : <BookmarkIcon />}
+            {reminders ? <BellIcon /> : hasActiveFilters ? <FilterIcon /> : <BookmarkIcon />}
           </div>
           <h2 className={styles.emptyTitle}>{search ? `Nothing in your list for “${search}”` : hasActiveFilters ? 'No matches for current filters' : 'Your list is empty'}</h2>
           <p className={styles.emptyText}>

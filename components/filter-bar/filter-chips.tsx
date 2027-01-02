@@ -19,6 +19,8 @@ export interface ChipField {
   fallback?: string;
   /** Sort chips show the sort icon instead of a number. */
   sort?: boolean;
+  /** An on/off chip: value is '' or 'on', and the one option is its label. */
+  toggle?: boolean;
 }
 
 interface FilterChipsProps {
@@ -42,6 +44,13 @@ const SortIcon = () => (
     <line x1="4" y1="18" x2="9" y2="18" />
     <polyline points="17 8 20 5 23 8" />
     <line x1="20" y1="5" x2="20" y2="19" />
+  </svg>
+);
+
+const BellIcon = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M18 9a6 6 0 0 0-12 0c0 6.5-2.5 8.5-2.5 8.500h17S18 15.5 18 9z" />
+    <path d="M13.7 20.500a2 2 0 0 1-3.4 0" />
   </svg>
 );
 
@@ -96,6 +105,24 @@ const FilterChips = ({ fields, onChange, onReset, pending = null }: FilterChipsP
         data-fade-end={fade.end || undefined}
       >
         {fields.map((field, index) => {
+          if (field.toggle) {
+            const on = isActive(field);
+            return (
+              <button
+                key={field.key}
+                type="button"
+                className={`${styles.chip} ${styles.toggle} ${on ? styles.active : ''}`}
+                aria-pressed={on}
+                aria-label={field.name}
+                onClick={() => onChange(field.key, on ? '' : 'on')}
+              >
+                <span className={styles.icon} aria-hidden="true">
+                  <BellIcon />
+                </span>
+                <span className={styles.value}>{field.options[0].label}</span>
+              </button>
+            );
+          }
           const label =
             field.options.find((option) => option.value === field.value)?.label ?? field.fallback ?? field.value;
           return (

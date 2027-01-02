@@ -6,7 +6,7 @@ import MovieCard from '@/components/movie-card/movie-card';
 import MovieCardSkeleton from '@/components/movie-card/movie-card-skeleton';
 import { useAuth } from '@/context/auth-context';
 import { useRecommendations } from '@/context/recommendations-context';
-import ListFilters, { MediaFilter, RatingFilter } from '@/components/list-filters/list-filters';
+import FilterChips from '@/components/filter-bar/filter-chips';
 import { ADMIN_NAME } from '@/lib/admin';
 import SearchField from '@/components/search-field/search-field';
 import { haptic } from '@/lib/haptics';
@@ -43,12 +43,14 @@ const AlertIcon = () => (
   </svg>
 );
 
+const NO_FILTERS = { type: '', stars: '' };
+
 export default function RecsPage() {
   const { isAdmin } = useAuth();
   const { recommendations, loading, error } = useRecommendations();
   const [query, setQuery] = useState('');
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
-  const [starFilter, setStarFilter] = useState<RatingFilter>(null);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const { type, stars } = filters;
 
   // Highest rated first, most recently rated first within the same score.
   const sorted = useMemo(
@@ -57,39 +59,64 @@ export default function RecsPage() {
   );
 
   const displayedItems = sorted.filter((rec) => {
-    const matchesMedia = mediaFilter === 'all' || rec.media_type === mediaFilter;
-    const matchesStars = starFilter === null || rec.stars === starFilter;
+    const matchesMedia = !type || rec.media_type === type;
+    const matchesStars = !stars || rec.stars === Number(stars);
     return matchesMedia && matchesStars && matches(rec.title, query);
   });
 
   const search = query.trim();
-  const hasActiveFilters = search !== '' || mediaFilter !== 'all' || starFilter !== null;
+  const hasActiveFilters = Boolean(search || type || stars);
 
   const clearFilters = () => {
     haptic('light');
     setQuery('');
-    setMediaFilter('all');
-    setStarFilter(null);
+    setFilters(NO_FILTERS);
   };
 
   return (
     <main className={styles.page}>
       <header className={styles.discoverHeader}>
         <div className={styles.titleGroup}>
-          <h1 className={styles.title}>{ADMIN_NAME}&apos;s Recs</h1>
+          <h1 className={styles.title}>
+            {ADMIN_NAME}&apos;s Recs
+            {!loading && !error && <span className={styles.titleCount}>{displayedItems.length}</span>}
+          </h1>
           <p className={styles.description}>
             {isAdmin ? 'Your public page. Rate titles in My List to add them.' : 'Watched, rated, recommended.'}
           </p>
         </div>
         <div className={`${styles.filterWrapper} ${styles.tools}`}>
           <SearchField value={query} onChange={setQuery} placeholder="Search recs" />
-          <ListFilters
-            media={mediaFilter}
-            onMediaChange={setMediaFilter}
-            rating={starFilter}
-            onRatingChange={setStarFilter}
-            tone="accent"
-            count={displayedItems.length}
+          <FilterChips
+            fields={[
+              {
+                key: 'type',
+                name: 'Filter by type',
+                value: type,
+                options: [
+                  { value: '', label: 'Movies & TV' },
+                  { value: 'movie', label: 'Movies' },
+                  { value: 'tv', label: 'TV Shows' },
+                ],
+              },
+              {
+                key: 'stars',
+                name: `Filter by ${ADMIN_NAME}'s rating`,
+                value: stars,
+                options: [
+                  { value: '', label: 'Any Rating' },
+                  ...[5, 4, 3, 2, 1].map((count) => ({ value: String(count), label: `${count} ★` })),
+                ],
+              },
+            ]}
+            onChange={(key, value) => {
+              haptic('selection');
+              setFilters((prev) => ({ ...prev, [key]: value }));
+            }}
+            onReset={() => {
+              haptic('light');
+              setFilters(NO_FILTERS);
+            }}
           />
         </div>
       </header>
